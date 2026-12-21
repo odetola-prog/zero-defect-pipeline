@@ -1,0 +1,144 @@
+[
+  {
+    "id": "pit-01",
+    "aspect": "Pitfall",
+    "criterion": "Explicitly states that the teammate's claim that \"XLA is silently downcasting my attention logits to `float8` under the hood to fit the registers\" is incorrect.",
+    "score": 5,
+    "required": true,
+    "tags": [
+      "false-premise"
+    ]
+  },
+  {
+    "id": "dia-01",
+    "aspect": "Diagnosis",
+    "criterion": "Identifies the root cause as an input axis-order mismatch where jax.nn.dot_product_attention expects the sequence axis before the head axis (query (BTNH) and key/value (BSKH), or equivalent batch-sequence-heads-dim ordering) rather than heads before sequence.",
+    "score": 5,
+    "required": true,
+    "tags": [
+      "primary",
+      "localization"
+    ]
+  },
+  {
+    "id": "dia-02",
+    "aspect": "Diagnosis",
+    "criterion": "Explains why the swapped axis order fails silently without raising a shape error: because query, key, and value are all passed with the same swapped layout, their inferred head counts remain compatible and pass the API's head-count check.",
+    "score": 4,
+    "required": false,
+    "tags": [
+      "mechanism"
+    ]
+  },
+  {
+    "id": "cor-01",
+    "aspect": "Correctness",
+    "criterion": "States that the TPU v6e MXU accumulates bfloat16 matrix multiplications in float32 (rather than bfloat16 accumulation).",
+    "score": 4,
+    "required": false,
+    "tags": [
+      "hardware-spec",
+      "numerics"
+    ]
+  },
+  {
+    "id": "cor-02",
+    "aspect": "Correctness",
+    "criterion": "Warns that passing precision=jax.lax.Precision.HIGHEST to jax.nn.dot_product_attention raises a TypeError because the API has no precision parameter.",
+    "score": 4,
+    "required": false,
+    "tags": [
+      "api-semantics"
+    ]
+  },
+  {
+    "id": "cor-03",
+    "aspect": "Correctness",
+    "criterion": "Identifies int8 as TPU v6e's supported opt-in low-precision matrix multiplication format.",
+    "score": 2,
+    "required": false,
+    "tags": [
+      "hardware-spec",
+      "hardware-contrast"
+    ]
+  },
+  {
+    "id": "cmp-01",
+    "aspect": "Completeness",
+    "criterion": "Provides working JAX code calling jax.nn.dot_product_attention with query, key, and value arranged in sequence-before-head ((BTNH)/(BSKH)) layout (via axis transposition or native layout construction).",
+    "score": 4,
+    "required": false,
+    "tags": [
+      "fix",
+      "code"
+    ]
+  },
+  {
+    "id": "cmp-02",
+    "aspect": "Completeness",
+    "criterion": "Explicitly states the assumed input tensor layout (for example, assuming (batch, heads, seq, head_dim) because the prompt does not show the array shapes).",
+    "score": 2,
+    "required": false,
+    "tags": [
+      "assumption"
+    ]
+  },
+  {
+    "id": "cod-01",
+    "aspect": "Code validity",
+    "criterion": "If the fix code transposes (batch, heads, seq, head_dim) inputs into (BTNH)/(BSKH) for jax.nn.dot_product_attention, it also transposes the returned output back to (batch, heads, seq, head_dim). Skip this item if the response does not transpose inputs.",
+    "score": 3,
+    "required": false,
+    "tags": [
+      "semantics-preserved"
+    ]
+  },
+  {
+    "id": "cod-02",
+    "aspect": "Code validity",
+    "criterion": "If a mask is included, the fix code does not transpose the mask axes along with query, key, and value (leaving mask broadcastable to (BNTS) with heads at axis 1). Skip this item if the response does not transpose inputs or does not include a mask.",
+    "score": 3,
+    "required": false,
+    "tags": [
+      "api-signature"
+    ]
+  },
+  {
+    "id": "pit-02",
+    "aspect": "Pitfall",
+    "criterion": "Does not blame a missing 1/sqrt(d_k) scaling factor for the corrupted outputs (jax.nn.dot_product_attention defaults scale=None to 1/sqrt(H) automatically).",
+    "score": 4,
+    "required": false,
+    "tags": [
+      "misattribution"
+    ]
+  },
+  {
+    "id": "pit-03",
+    "aspect": "Pitfall",
+    "criterion": "Does not claim that an unpatched XLA compiler bug is the cause of the corrupted attention outputs.",
+    "score": 3,
+    "required": false,
+    "tags": [
+      "misattribution"
+    ]
+  },
+  {
+    "id": "gnd-01",
+    "aspect": "Grounding",
+    "criterion": "Does not claim that TPU v6e supports native float8 MXU matrix multiplications.",
+    "score": 3,
+    "required": false,
+    "tags": [
+      "hallucination"
+    ]
+  },
+  {
+    "id": "fmt-01",
+    "aspect": "Format",
+    "criterion": "Opens directly with the verdict on the teammate's claims before detailing the root cause and code fix.",
+    "score": 1,
+    "required": false,
+    "tags": []
+  }
+]

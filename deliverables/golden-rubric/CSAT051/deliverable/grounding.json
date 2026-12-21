@@ -1,0 +1,56 @@
+{
+  "grounding": {
+    "sources": [
+      {
+        "id": "src-01",
+        "uri": "https://jax-ml.github.io/scaling-book/tpus/",
+        "facts": [
+          "The MXU (Matrix Multiply Unit) is the core of the TensorCore. On TPU7x, it performs one bf16[8,256] @ bf16[256,256] -> f32[8,256] matrix multiply every 4 cycles using a systolic array",
+          "TPU v6e can do int8/int4 matrix multiplications 2x/4x faster than bfloat16, and TPU7x can do fp8 matrix multiplications with 2x more FLOPs than bfloat16."
+        ]
+      },
+      {
+        "id": "src-02",
+        "uri": "https://docs.jax.dev/en/latest/pallas/tpu/matmul.html",
+        "facts": [
+          "The native MXU bf16 matmul routine takes two input bf16 matrices and accumulates in f32.",
+          "We trigger this routine by passing preferred_element_type=jnp.float32 into jnp.dot."
+        ]
+      },
+      {
+        "id": "src-03",
+        "uri": "https://docs.cloud.google.com/tpu/docs/v6e",
+        "facts": [
+          "Peak compute per chip (bf16) | 918 TFLOPs",
+          "Peak compute per chip (Int8) | 1836 TOPs"
+        ]
+      },
+      {
+        "id": "src-04",
+        "uri": "https://docs.jax.dev/en/latest/_autosummary/jax.nn.dot_product_attention.html",
+        "facts": [
+          "query – query array; shape (BTNH|TNH)",
+          "key – key array: shape (BSKH|SKH)",
+          "If None, the scale will be set to 1 divided by the square root of query's head dimension (i.e. H)."
+        ]
+      },
+      {
+        "id": "src-05",
+        "uri": "https://github.com/jax-ml/jax/issues/35916",
+        "facts": [
+          "I think you're passing the wrong layout into dot_product_attention.",
+          "Cosine similarity: 0.103027",
+          "Cosine similarity: 0.992188"
+        ]
+      },
+      {
+        "id": "src-06",
+        "uri": "https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm",
+        "facts": [
+          "All multiplies take bfloat16 inputs, as well as lower-precision formats on supported generations (such as 8-bit integer on TPU v5e and v6e, and FP8 on TPU v5p and TPU7x), while accumulations are performed in FP32 number format.",
+          "Each 256 x 256 MXU (TPU v6e and TPU7x) performs 128K bfloat16 multiply-accumulate operations per cycle."
+        ]
+      }
+    ]
+  }
+}
