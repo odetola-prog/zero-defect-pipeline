@@ -1,5 +1,7 @@
 # Zero-Defect Multi-Agent Orchestration Pipeline (Google Antigravity)
 
+> **Quick Start Cheat Sheet:** Open [`SHORTCUTS.md`](SHORTCUTS.md) for the 1-page **`Run 1` – `Run 8`** shorthand guide.
+
 A deterministic, 9-stage hierarchical multi-agent verification harness built directly for **Google Antigravity** (App, IDE, and CLI) — **no `GEMINI_API_KEY`, Vertex AI billing, or external SDK required.**
 
 ## Choose Your Antigravity-Only Execution Mode
