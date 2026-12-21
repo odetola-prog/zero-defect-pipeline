@@ -1,0 +1,576 @@
+# Antigravity Dynamic Workflow: Human Reviewer Feedback Triage & Resolution
+#
+# Use this after you submit task(s) and receive human reviewer feedback.
+# Paste the human reviewer's comments into `tasks/<TASK_ID>/HUMAN_FEEDBACK.md`.
+#
+# Launch inside Antigravity App:
+#   /run-workflow Run workflows/human_feedback_workflow.py
+#
+# What it does for each task with HUMAN_FEEDBACK.md:
+#   1. Independently verifies EVERY feedback point against `inputs/GUIDELINES.md`,
+#      `TASK.md`, the current deliverable, and live linter/code execution.
+#   2. Classifies each point as AGREE, PARTIALLY_AGREE, DISAGREE (with polite
+#      evidence-backed rebuttal), or NEEDS_CLARIFICATION.
+#   3. If any items are AGREE or PARTIALLY_AGREE, applies ONLY those valid fixes
+#      via Author -> Peer -> Chief Judge -> Blind Clean-Room -> Output Agent.
+#   4. Writes a ready-to-send `runs/<TASK_ID>/feedback_resolution/REVIEWER_RESPONSE.md`.
+#
+# Optional args:
+#   task_ids           (default: "all" — processes every task with non-empty HUMAN_FEEDBACK.md, or pass "CSAT051,CSAT052")
+#   guidelines_path    (default: "inputs/GUIDELINES.md")
+#   extra_instructions (default: "")
+#   max_revisions      (default: 4)
+#   review_model       (default: "inherit")
+
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+
+phase("Initialize Human Feedback Triage & Refresh Canonical Context")
+
+ws_root = os.path.abspath(args.get("workspace_root", os.getcwd()))
+guidelines_rel = args.get("guidelines_path", "inputs/GUIDELINES.md")
+task_ids_arg = str(args.get("task_ids", "all") or "all").strip()
+inline_extra = str(args.get("extra_instructions", "") or "").strip()
+max_revisions = int(args.get("max_revisions", 4))
+review_model = args.get("review_model", "inherit")
+
+guidelines_abs = os.path.abspath(os.path.join(ws_root, guidelines_rel))
+global_extra_abs = os.path.abspath(os.path.join(ws_root, "inputs", "EXTRA_INSTRUCTIONS.md"))
+
+
+def extract_active_markdown(text):
+    cleaned = re.sub(r"<!--.*?-->", "", text or "", flags=re.DOTALL).strip()
+    lines = [ln for ln in cleaned.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    return cleaned if lines else ""
+
+
+def safe_clear_dir(abs_dir):
+    if os.path.isdir(abs_dir):
+        shutil.rmtree(abs_dir, ignore_errors=True)
+
+
+def safe_remove_file(abs_file):
+    if os.path.isfile(abs_file):
+        try:
+            os.remove(abs_file)
+        except OSError:
+            pass
+
+
+def normalize_ws(text):
+    return " ".join(text.split())
+
+
+guidelines_text = await call_tool("read_file", Path=guidelines_abs)
+guidelines_sha = hashlib.sha256(guidelines_text.encode("utf-8")).hexdigest()
+valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
+valid_clauses.add("EXECUTION_INVARIANT")
+
+global_extra_text = ""
+if os.path.isfile(global_extra_abs):
+    global_extra_text = extract_active_markdown(await call_tool("read_file", Path=global_extra_abs))
+
+safe_clear_dir(os.path.join(ws_root, "cleanroom_audit", "feedback_triage"))
+safe_remove_file(os.path.join(ws_root, ".zdp_hook_audit.jsonl"))
+
+tasks_root = os.path.join(ws_root, "tasks")
+requested = None if task_ids_arg.lower() == "all" else [t.strip() for t in task_ids_arg.split(",") if t.strip()]
+feedback_queue = []
+
+if os.path.isdir(tasks_root):
+    candidates = requested if requested is not None else sorted(os.listdir(tasks_root))
+    for tid in candidates:
+        if tid.startswith((".", "_")):
+            continue
+        t_rel = f"tasks/{tid}/TASK.md"
+        fb_rel = f"tasks/{tid}/HUMAN_FEEDBACK.md"
+        fb_abs = os.path.join(ws_root, fb_rel)
+        if not (os.path.isfile(os.path.join(ws_root, t_rel)) and os.path.isfile(fb_abs)):
+            continue
+        fb_active = extract_active_markdown(await call_tool("read_file", Path=fb_abs))
+        if not fb_active:
+            if requested is not None:
+                log(f"SKIP '{tid}': `{fb_rel}` has no active feedback text (only template comments).")
+            continue
+
+        # Locate the existing submitted deliverable
+        cand_dirs = [
+            f"runs/{tid}/final_delivery/deliverable",
+            f"runs/workflow-run/final_delivery/deliverable",
+            f"tasks/{tid}/CURRENT_SUBMISSION",
+            f"tasks/{tid}/EXTERNAL_SUBMISSION",
+        ]
+        found_deliv_rel = ""
+        for rel_d in cand_dirs:
+            abs_d = os.path.join(ws_root, rel_d)
+            if os.path.isdir(abs_d) and any(not f.startswith(".") for f in os.listdir(abs_d)):
+                found_deliv_rel = rel_d
+                break
+
+        if not found_deliv_rel:
+            log(f"SKIP '{tid}': no current deliverable found in runs/{tid}/final_delivery/deliverable/ or tasks/{tid}/CURRENT_SUBMISSION/.")
+            continue
+
+        e_rel = f"tasks/{tid}/EXTRA_INSTRUCTIONS.md"
+        feedback_queue.append(
+            {
+                "task_id": tid,
+                "task_rel": t_rel,
+                "fb_rel": fb_rel,
+                "fb_text": fb_active,
+                "deliv_rel": found_deliv_rel,
+                "extra_rel": e_rel if os.path.isfile(os.path.join(ws_root, e_rel)) else "",
+            }
+        )
+
+log(f"Queued {len(feedback_queue)} task(s) with human reviewer feedback: {[x['task_id'] for x in feedback_queue]}")
+
+FEEDBACK_POINT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "feedback_id": {"type": "string"},
+        "reviewer_comment_summary": {"type": "string"},
+        "disposition": {
+            "type": "string",
+            "enum": ["AGREE", "PARTIALLY_AGREE", "DISAGREE", "NEEDS_CLARIFICATION"],
+        },
+        "guideline_clause": {"type": "string"},
+        "evidence_and_execution_proof": {"type": "string"},
+        "required_change": {"type": "string"},
+        "polite_reply_to_reviewer": {"type": "string"},
+    },
+    "required": [
+        "feedback_id",
+        "reviewer_comment_summary",
+        "disposition",
+        "guideline_clause",
+        "evidence_and_execution_proof",
+        "required_change",
+        "polite_reply_to_reviewer",
+    ],
+}
+
+TRIAGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "task_id": {"type": "string"},
+        "commands_executed": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+        "items": {"type": "array", "items": FEEDBACK_POINT_SCHEMA, "minItems": 1},
+        "requires_deliverable_revision": {"type": "boolean"},
+        "overall_summary": {"type": "string"},
+    },
+    "required": [
+        "task_id",
+        "commands_executed",
+        "items",
+        "requires_deliverable_revision",
+        "overall_summary",
+    ],
+}
+
+AUTHOR_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "revision": {"type": "integer"},
+        "deliverable_dir": {"type": "string"},
+        "deliverable_files": {"type": "array", "items": {"type": "string"}},
+        "commands_executed": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+        "observed_outputs_summary": {"type": "string"},
+        "all_code_verified_clean": {"type": "boolean"},
+    },
+    "required": [
+        "revision",
+        "deliverable_dir",
+        "deliverable_files",
+        "commands_executed",
+        "observed_outputs_summary",
+        "all_code_verified_clean",
+    ],
+}
+
+DEFECT_ITEM_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "defect_id": {"type": "string"},
+        "category": {"type": "string"},
+        "severity": {"type": "string", "enum": ["major", "minor"]},
+        "guideline_clause": {"type": "string"},
+        "file_path": {"type": "string"},
+        "line_range": {"type": "string"},
+        "quoted_excerpt": {"type": "string"},
+        "repro_command_or_error": {"type": "string"},
+        "expected_behavior": {"type": "string"},
+        "required_fix": {"type": "string"},
+    },
+    "required": [
+        "defect_id",
+        "category",
+        "severity",
+        "guideline_clause",
+        "file_path",
+        "line_range",
+        "quoted_excerpt",
+        "repro_command_or_error",
+        "expected_behavior",
+        "required_fix",
+    ],
+}
+
+REVIEWER_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "verdict": {"type": "string", "enum": ["APPROVE", "REJECT"]},
+        "passes_completed": {"type": "integer", "minimum": 5},
+        "read_alouds_completed": {"type": "integer", "minimum": 3},
+        "commands_executed": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+        "all_code_verified_clean": {"type": "boolean"},
+        "defects": {"type": "array", "items": DEFECT_ITEM_SCHEMA},
+        "rationale": {"type": "string"},
+    },
+    "required": [
+        "verdict",
+        "passes_completed",
+        "read_alouds_completed",
+        "commands_executed",
+        "all_code_verified_clean",
+        "defects",
+        "rationale",
+    ],
+}
+
+OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "final_delivery_dir": {"type": "string"},
+        "audit_summary_path": {"type": "string"},
+        "re_execution_verified": {"type": "boolean"},
+        "summary": {"type": "string"},
+    },
+    "required": ["final_delivery_dir", "audit_summary_path", "re_execution_verified", "summary"],
+}
+
+
+def filter_defects(raw_defects, deliverable_root):
+    valid = []
+    for d in raw_defects:
+        clause = d.get("guideline_clause", "")
+        if clause not in valid_clauses:
+            continue
+        rel = d.get("file_path", "").removeprefix("candidate/").removeprefix("deliverable/").lstrip("/")
+        fpath = os.path.join(deliverable_root, rel)
+        if str(d.get("line_range", "")).upper() != "N/A":
+            if not os.path.isfile(fpath):
+                continue
+            with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
+                body = fh.read()
+            quote = d.get("quoted_excerpt", "")
+            if quote not in body and normalize_ws(quote) not in normalize_ws(body):
+                continue
+        valid.append(d)
+    return valid
+
+
+batch_feedback_results = []
+
+for item in feedback_queue:
+    tid = item["task_id"]
+    t_rel = item["task_rel"]
+    fb_rel = item["fb_rel"]
+    deliv_rel = item["deliv_rel"]
+    task_extra = ""
+    if item["extra_rel"]:
+        task_extra = extract_active_markdown(
+            await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, item["extra_rel"])))
+        )
+    extra_notes = "\n\n".join(x for x in (global_extra_text, task_extra, inline_extra) if x) or "None."
+
+    # Stage 1: Independent Triage (AGREE / PARTIALLY_AGREE / DISAGREE / NEEDS_CLARIFICATION)
+    phase(f"[{tid}] Feedback Stage 1: Evidence-Based Triage (Agree / Disagree)")
+    triage_res = await agent(
+        (
+            f"Human Reviewer Feedback Triage for Task `{tid}`.\n"
+            f"Read `{guidelines_rel}`, `{t_rel}`, `{fb_rel}`, and ALL files in `{deliv_rel}/` fresh from disk.\n"
+            f"Additional context/instructions:\n{extra_notes}\n\n"
+            f"NEVER modify `{deliv_rel}/`, `{guidelines_rel}`, `{t_rel}`, or `{fb_rel}`.\n"
+            f"Use `runs/{tid}/feedback_resolution/scratch_triage/` to run `python3 scripts/lint_csat_deliverable.py {deliv_rel}`, "
+            f"`py_compile`, and targeted verification scripts via `run_command` to empirically test EVERY reviewer claim.\n"
+            f"Break the feedback into distinct points (`FB-01`, `FB-02`, ...) and decide objectively for each:\n"
+            f"- `AGREE`: Valid defect backed by `G-X.Y`, factual proof, or execution error.\n"
+            f"- `PARTIALLY_AGREE`: Real concern, but the reviewer's suggested edit would violate another guideline -> propose a guideline-safe fix.\n"
+            f"- `DISAGREE`: Contradicts `GUIDELINES.md`, disproven by execution/primary sources, or ungrounded nitpick -> write a respectful, ironclad evidence-backed rebuttal.\n"
+            f"- `NEEDS_CLARIFICATION`: Genuine ambiguity needing 1 crisp question.\n"
+            f"Set `requires_deliverable_revision=true` ONLY if at least one item is `AGREE` or `PARTIALLY_AGREE`."
+        ),
+        schema=TRIAGE_SCHEMA,
+        role=f"{tid} Feedback Arbiter",
+        type_name="zdp-feedback-arbiter",
+        workspace="inherit",
+        model=review_model,
+    )
+
+    accepted_changes = [
+        x for x in triage_res["items"] if x["disposition"] in ("AGREE", "PARTIALLY_AGREE")
+    ]
+    disagreed_items = [x for x in triage_res["items"] if x["disposition"] == "DISAGREE"]
+    clarify_items = [x for x in triage_res["items"] if x["disposition"] == "NEEDS_CLARIFICATION"]
+
+    log(
+        f"[{tid}] Triage complete: {len(accepted_changes)} agree/partial, "
+        f"{len(disagreed_items)} disagree, {len(clarify_items)} clarify."
+    )
+
+    updated_delivery_path = deliv_rel
+    revision_status = "NO_CHANGES_NEEDED"
+    rev_audit_trail = []
+
+    if accepted_changes:
+        active_defects = []
+        approved_rev_dir = ""
+        approved_rev_num = 0
+
+        for rev in range(1, max_revisions + 1):
+            rev_deliv_rel = f"runs/{tid}/feedback_resolution/rev_{rev:03d}/deliverable"
+            rev_deliv_abs = os.path.abspath(os.path.join(ws_root, rev_deliv_rel))
+
+            phase(f"[{tid}] Feedback Revision {rev}: Apply Accepted Fixes Only")
+            author_res = await agent(
+                (
+                    f"Task `{tid}` — Human Feedback Revision {rev}.\n"
+                    f"Read `{guidelines_rel}`, `{t_rel}`, and the baseline deliverable in `{deliv_rel}/`.\n"
+                    f"Apply ONLY the accepted/adapted changes below (DO NOT cave on items marked DISAGREE!):\n"
+                    f"{json.dumps(accepted_changes, indent=2)}\n\n"
+                    f"Items explicitly DISAGREED (preserve existing compliant behavior):\n"
+                    f"{json.dumps(disagreed_items, indent=2)}\n\n"
+                    f"Additional instructions:\n{extra_notes}\n"
+                    f"Prior internal review defects to resolve (empty on rev 1): {json.dumps(active_defects, indent=2)}\n\n"
+                    f"Write the complete updated deliverable inside `{rev_deliv_rel}/`, run "
+                    f"`python3 scripts/lint_csat_deliverable.py {rev_deliv_rel}` (if applicable) and all verification "
+                    f"commands via `run_command`, ensuring zero regressions."
+                ),
+                schema=AUTHOR_SCHEMA,
+                role=f"{tid} Feedback Author Rev {rev}",
+                type_name="zdp-author",
+                workspace="inherit",
+                model=review_model,
+            )
+
+            if not author_res["all_code_verified_clean"]:
+                active_defects = [
+                    {
+                        "defect_id": f"FB-REV{rev}-EXEC",
+                        "category": "execution_failure",
+                        "severity": "major",
+                        "guideline_clause": "EXECUTION_INVARIANT",
+                        "file_path": rev_deliv_rel,
+                        "line_range": "N/A",
+                        "quoted_excerpt": "Execution not clean",
+                        "repro_command_or_error": "all_code_verified_clean=False",
+                        "expected_behavior": "All lint and verification commands exit 0",
+                        "required_fix": "Fix execution/lint errors and re-run.",
+                    }
+                ]
+                continue
+
+            # Re-verify through Peer -> Chief Judge -> Blind Clean-Room
+            rejected = False
+            for gate_name, agent_type in (
+                ("peer_reviewer", "zdp-peer-reviewer"),
+                ("chief_judge", "zdp-chief-judge"),
+            ):
+                phase(f"[{tid}] Feedback Revision {rev}: Verify via {gate_name}")
+                v_res = await agent(
+                    (
+                        f"Verify feedback-revised deliverable `{rev_deliv_rel}/` for Task `{tid}` against "
+                        f"`{guidelines_rel}` and `{t_rel}`.\n"
+                        f"Confirm every accepted human-feedback fix below is fully resolved with zero regressions:\n"
+                        f"{json.dumps(accepted_changes, indent=2)}\n\n"
+                        f"DO NOT edit `{rev_deliv_rel}/`. Use `runs/{tid}/feedback_resolution/rev_{rev:03d}/scratch_{gate_name}/`.\n"
+                        f"Run `python3 scripts/lint_csat_deliverable.py {rev_deliv_rel}` (if applicable) and all code via `run_command`."
+                    ),
+                    schema=REVIEWER_SCHEMA,
+                    role=f"{tid} FB Rev {rev} {gate_name}",
+                    type_name=agent_type,
+                    workspace="inherit",
+                    model=review_model,
+                )
+                if v_res["verdict"] == "REJECT":
+                    valid_defs = filter_defects(v_res["defects"], rev_deliv_abs)
+                    if valid_defs:
+                        active_defects = valid_defs
+                        rev_audit_trail.append(f"rev_{rev:03d}:{gate_name}:REJECT")
+                        rejected = True
+                        break
+                rev_audit_trail.append(f"rev_{rev:03d}:{gate_name}:APPROVE")
+
+            if rejected:
+                continue
+
+            # Blind Clean-Room Check
+            phase(f"[{tid}] Feedback Revision {rev}: Blind Clean-Room Verification")
+            neutral_rel = f"cleanroom_audit/feedback_triage/{tid}/candidate"
+            neutral_scratch = f"cleanroom_audit/feedback_triage/{tid}/scratch"
+            safe_clear_dir(os.path.join(ws_root, "cleanroom_audit", "feedback_triage", tid))
+            for fname in sorted(author_res["deliverable_files"]):
+                src_abs = os.path.join(rev_deliv_abs, fname)
+                if os.path.isfile(src_abs):
+                    await call_tool(
+                        "write_file",
+                        Path=os.path.abspath(os.path.join(ws_root, neutral_rel, fname)),
+                        Content=await call_tool("read_file", Path=src_abs),
+                        Overwrite=True,
+                    )
+
+            litmus = await agent(
+                (
+                    f"Independently audit `{neutral_rel}/` against `{guidelines_rel}` and `{t_rel}`.\n"
+                    f"Run `python3 scripts/lint_csat_deliverable.py {neutral_rel}` (if applicable) and all code inside "
+                    f"`{neutral_scratch}/` via `run_command`. Complete 5 passes + 3 read-alouds."
+                ),
+                schema=REVIEWER_SCHEMA,
+                role=f"{tid} FB Clean-Room",
+                type_name="zdp-litmus-auditor",
+                workspace="inherit",
+                model=review_model,
+            )
+            if litmus["verdict"] == "REJECT":
+                valid_defs = filter_defects(litmus["defects"], rev_deliv_abs)
+                if valid_defs:
+                    active_defects = valid_defs
+                    rev_audit_trail.append(f"rev_{rev:03d}:clean_room:REJECT")
+                    continue
+
+            rev_audit_trail.append(f"rev_{rev:03d}:clean_room:APPROVE")
+            approved_rev_dir = rev_deliv_rel
+            approved_rev_num = rev
+            break
+
+        if approved_rev_dir:
+            phase(f"[{tid}] Feedback Packaging: Update Final Delivery")
+            final_dir_rel = f"runs/{tid}/final_delivery"
+            out_res = await agent(
+                (
+                    f"Package feedback-updated deliverable for `{tid}` from `{approved_rev_dir}/` into "
+                    f"`{final_dir_rel}/deliverable/` WITHOUT altering a single byte of approved code.\n"
+                    f"Write `{final_dir_rel}/AUDIT_SUMMARY.md` recording feedback revision {approved_rev_num}, "
+                    f"audit trail {json.dumps(rev_audit_trail)}, and re-run linter/tests on the packaged copy."
+                ),
+                schema=OUTPUT_SCHEMA,
+                role=f"{tid} FB Output Agent",
+                type_name="zdp-output-agent",
+                workspace="inherit",
+                model=review_model,
+            )
+            updated_delivery_path = out_res["final_delivery_dir"]
+            revision_status = f"UPDATED_AND_VERIFIED (rev {approved_rev_num})"
+        else:
+            revision_status = "ESCALATED_NEEDS_HUMAN_REVIEW"
+
+    # Write ready-to-send REVIEWER_RESPONSE.md and triage_report.json
+    resp_lines = [
+        f"# Response to Human Reviewer — `{tid}`",
+        "",
+        f"- **Generated (UTC):** `{datetime.datetime.now(datetime.timezone.utc).isoformat()}`",
+        f"- **Guidelines SHA-256:** `{guidelines_sha[:12]}`",
+        f"- **Deliverable Status:** **{revision_status}** (`{updated_delivery_path}`)",
+        f"- **Triage Breakdown:** `{len(accepted_changes)}` Agreed/Partially Agreed | `{len(disagreed_items)}` Respectfully Disagreed | `{len(clarify_items)}` Needs Clarification",
+        "",
+        "## 1. Point-by-Point Summary",
+        "",
+        "| ID | Reviewer Point | Disposition | Guideline Clause | Action Taken |",
+        "| :--- | :--- | :--- | :--- | :--- |",
+    ]
+    for pt in triage_res["items"]:
+        resp_lines.append(
+            f"| `{pt['feedback_id']}` | {pt['reviewer_comment_summary'].replace('|', '/')} | "
+            f"**{pt['disposition']}** | `{pt['guideline_clause']}` | {pt['required_change'].replace('|', '/')} |"
+        )
+
+    def append_section(title, subset):
+        if not subset:
+            return
+        resp_lines.extend(["", f"## {title}", ""])
+        for pt in subset:
+            resp_lines.append(f"### `{pt['feedback_id']}` — {pt['reviewer_comment_summary']}")
+            resp_lines.append(f"- **Disposition:** `{pt['disposition']}` (`{pt['guideline_clause']}`)")
+            resp_lines.append(f"- **Evidence / Execution Check:** {pt['evidence_and_execution_proof']}")
+            resp_lines.append(f"- **Action:** {pt['required_change']}")
+            resp_lines.append(f"- **Copy-Paste Reply to Reviewer:** {pt['polite_reply_to_reviewer']}")
+            resp_lines.append("")
+
+    append_section("2. Agreed & Fixed", [x for x in triage_res["items"] if x["disposition"] == "AGREE"])
+    append_section(
+        "3. Partially Agreed (Adapted to Stay Guideline-Compliant)",
+        [x for x in triage_res["items"] if x["disposition"] == "PARTIALLY_AGREE"],
+    )
+    append_section(
+        "4. Respectfully Disagreed (With Guideline & Execution Evidence)",
+        disagreed_items,
+    )
+    append_section("5. Needs Clarification", clarify_items)
+
+    resp_rel = f"runs/{tid}/feedback_resolution/REVIEWER_RESPONSE.md"
+    triage_json_rel = f"runs/{tid}/feedback_resolution/triage_report.json"
+    await call_tool(
+        "write_file",
+        Path=os.path.abspath(os.path.join(ws_root, resp_rel)),
+        Content="\n".join(resp_lines) + "\n",
+        Overwrite=True,
+    )
+    await call_tool(
+        "write_file",
+        Path=os.path.abspath(os.path.join(ws_root, triage_json_rel)),
+        Content=json.dumps(
+            {
+                "triage": triage_res,
+                "revision_status": revision_status,
+                "updated_delivery_path": updated_delivery_path,
+                "audit_trail": rev_audit_trail,
+            },
+            indent=2,
+        )
+        + "\n",
+        Overwrite=True,
+    )
+
+    batch_feedback_results.append(
+        {
+            "task_id": tid,
+            "agreed_or_partial": len(accepted_changes),
+            "disagreed": len(disagreed_items),
+            "clarify": len(clarify_items),
+            "revision_status": revision_status,
+            "response_path": resp_rel,
+            "delivery_path": updated_delivery_path,
+        }
+    )
+    log(f"[{tid}] Feedback resolution written to {resp_rel} ({revision_status})")
+
+# Combined summary across all tasks with feedback
+sum_lines = [
+    "# Human Reviewer Feedback Resolution Summary",
+    "",
+    "| Task ID | Agree / Partial | Disagree | Clarify | Revision Status | Reviewer Response |",
+    "| :--- | :---: | :---: | :---: | :--- | :--- |",
+]
+for row in batch_feedback_results:
+    sum_lines.append(
+        f"| `{row['task_id']}` | {row['agreed_or_partial']} | {row['disagreed']} | {row['clarify']} | "
+        f"**{row['revision_status']}** | `{row['response_path']}` |"
+    )
+if not batch_feedback_results:
+    sum_lines.append("")
+    sum_lines.append(
+        "> No active human feedback found. Paste reviewer feedback into `tasks/<TASK_ID>/HUMAN_FEEDBACK.md` and re-run."
+    )
+
+await call_tool(
+    "write_file",
+    Path=os.path.abspath(os.path.join(ws_root, "runs", "_feedback_summary.md")),
+    Content="\n".join(sum_lines) + "\n",
+    Overwrite=True,
+)
+log("Human feedback triage complete -> runs/_feedback_summary.md")

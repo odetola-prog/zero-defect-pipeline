@@ -16,7 +16,7 @@ from orchestrator.agy_cli_driver import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EXPECTED_AGENTS = {
+CORE_PIPELINE_AGENTS = {
     "zdp-author",
     "zdp-peer-reviewer",
     "zdp-lead-reviewer",
@@ -26,6 +26,18 @@ EXPECTED_AGENTS = {
     "zdp-chief-judge",
     "zdp-litmus-auditor",
     "zdp-output-agent",
+}
+EXPECTED_AGENTS = CORE_PIPELINE_AGENTS | {
+    "zdp-external-reviewer",
+    "zdp-feedback-arbiter",
+    "zdp-kpi-auditor",
+}
+EXPECTED_WORKFLOWS = {
+    "zero_defect_workflow.py",
+    "external_review_workflow.py",
+    "human_feedback_workflow.py",
+    "clean_slate_kpi_audit.py",
+    "manage_workspace_workflow.py",
 }
 VALID_TOOL_NAMES = {"read_file", "write_file", "edit_file", "run_command", "send_message"}
 
@@ -92,7 +104,7 @@ class TestAntigravityOnlyModes(unittest.TestCase):
             self.assertIn("cli-cmd-01", ledger.commands)
             self.assertEqual(ledger.commands["cli-cmd-01"].exit_code, 0)
 
-    def test_all_nine_custom_subagents_have_valid_frontmatter(self) -> None:
+    def test_all_custom_subagents_have_valid_frontmatter(self) -> None:
         agents_dir = REPO_ROOT / ".agents" / "agents"
         discovered = {p.stem for p in agents_dir.glob("*.md")}
         self.assertEqual(discovered, EXPECTED_AGENTS)
@@ -106,41 +118,59 @@ class TestAntigravityOnlyModes(unittest.TestCase):
             self.assertIn(f"name: {name}", fm)
             self.assertIn("subagent: true", fm)
             self.assertIn("commandExecutionPolicy: sandbox", fm)
-            # Check every listed tool is an exact valid Antigravity tool name
             for tool in re.findall(r"^\s*-\s+([a-z_]+)\s*$", fm, flags=re.MULTILINE):
                 self.assertIn(tool, VALID_TOOL_NAMES, f"Invalid tool '{tool}' in {name}.md")
 
-        # Blind Litmus subagent must NOT mention prior reviewers, tiers, or Chief Judge
-        litmus_text = (agents_dir / "zdp-litmus-auditor.md").read_text(encoding="utf-8").lower()
-        for forbidden in ("chief judge", "peer reviewer", "tier 8", "6 prior", "revision"):
-            self.assertNotIn(forbidden, litmus_text)
+        # Both blind clean-room auditors must NOT mention prior reviewers, tiers, or Chief Judge
+        for blind_agent in ("zdp-litmus-auditor.md", "zdp-kpi-auditor.md"):
+            blind_text = (agents_dir / blind_agent).read_text(encoding="utf-8").lower()
+            for forbidden in ("chief judge", "peer reviewer", "tier 8", "6 prior", "revision"):
+                self.assertNotIn(forbidden, blind_text, f"{blind_agent} leaked '{forbidden}'")
 
-    def test_dynamic_workflow_satisfies_antigravity_ast_rules(self) -> None:
-        wf_path = REPO_ROOT / "workflows" / "zero_defect_workflow.py"
-        source = wf_path.read_text(encoding="utf-8")
+    def test_all_dynamic_workflows_satisfy_antigravity_ast_rules(self) -> None:
+        wf_dir = REPO_ROOT / "workflows"
+        discovered_wfs = {p.name for p in wf_dir.glob("*.py")}
+        self.assertEqual(discovered_wfs, EXPECTED_WORKFLOWS)
 
-        # 1. Must compile with top-level await enabled (Antigravity /run-workflow rule)
-        tree = compile(source, str(wf_path), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT | ast.PyCF_ONLY_AST)
-        self.assertIsInstance(tree, ast.Module)
+        for wf_name in sorted(EXPECTED_WORKFLOWS):
+            wf_path = wf_dir / wf_name
+            source = wf_path.read_text(encoding="utf-8")
 
-        # 2. Must NOT contain top-level return
-        for stmt in tree.body:
-            self.assertNotIsInstance(stmt, ast.Return, "Top-level return is disallowed in /run-workflow")
+            # 1. Must compile with top-level await enabled (Antigravity /run-workflow rule)
+            tree = compile(
+                source, str(wf_path), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT | ast.PyCF_ONLY_AST
+            )
+            self.assertIsInstance(tree, ast.Module)
 
-        # 3. Must NOT contain print(...) or yield/yield from anywhere
-        for node in ast.walk(tree):
-            self.assertNotIsInstance(node, (ast.Yield, ast.YieldFrom), "yield is disallowed in /run-workflow")
-            if isinstance(node, ast.Call):
-                if isinstance(node.func, ast.Name):
-                    self.assertNotEqual(node.func.id, "print", "print() is disallowed; use log()")
-                elif isinstance(node.func, ast.Attribute):
-                    self.assertNotEqual(node.func.attr, "print", "builtins.print() is disallowed")
+            # 2. Must NOT contain top-level return
+            for stmt in tree.body:
+                self.assertNotIsInstance(
+                    stmt, ast.Return, f"Top-level return disallowed in {wf_name}"
+                )
 
-        # 4. Every custom type_name referenced in workflow exists in .agents/agents/
-        referenced_types = set(re.findall(r'type_name="(zdp-[a-z-]+)"', source)) | set(
-            re.findall(r'"(zdp-[a-z-]+)"', source)
-        )
-        self.assertEqual(referenced_types, EXPECTED_AGENTS)
+            # 3. Must NOT contain print(...) or yield/yield from anywhere
+            for node in ast.walk(tree):
+                self.assertNotIsInstance(
+                    node, (ast.Yield, ast.YieldFrom), f"yield disallowed in {wf_name}"
+                )
+                if isinstance(node, ast.Call):
+                    if isinstance(node.func, ast.Name):
+                        self.assertNotEqual(node.func.id, "print", f"print() disallowed in {wf_name}")
+                    elif isinstance(node.func, ast.Attribute):
+                        self.assertNotEqual(
+                            node.func.attr, "print", f"builtins.print() disallowed in {wf_name}"
+                        )
+
+            # 4. Every custom type_name referenced in workflow exists in .agents/agents/
+            referenced_types = set(re.findall(r'type_name="(zdp-[a-z-]+)"', source)) | set(
+                re.findall(r'"(zdp-[a-z-]+)"', source)
+            )
+            self.assertTrue(
+                referenced_types.issubset(EXPECTED_AGENTS),
+                f"{wf_name} references unknown agent(s): {referenced_types - EXPECTED_AGENTS}",
+            )
+            if wf_name == "zero_defect_workflow.py":
+                self.assertEqual(referenced_types, CORE_PIPELINE_AGENTS)
 
 
 if __name__ == "__main__":

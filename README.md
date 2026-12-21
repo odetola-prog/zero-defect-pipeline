@@ -13,6 +13,18 @@ A deterministic, 9-stage hierarchical multi-agent verification harness built dir
 
 ---
 
+## Five Antigravity App Workflows (`workflows/`)
+
+| Job | Command in Antigravity App Chat | Input Folder / File | Key Output |
+| :--- | :--- | :--- | :--- |
+| **1. Author & Verify (1 or many tasks)** | `/run-workflow Run workflows/zero_defect_workflow.py` | `tasks/<ID>/TASK.md` (+ optional `EXTRA_INSTRUCTIONS.md`) | `runs/<ID>/final_delivery/deliverable/` + `runs/_batch_summary.md` |
+| **2. Be the Reviewer (external authors)** | `/run-workflow Run workflows/external_review_workflow.py` | `tasks/<ID>/EXTERNAL_SUBMISSION/` + `TASK.md` | `runs/<ID>/external_review/REVIEW_PACKET_FOR_AUTHOR.md` (4 decision tiers) |
+| **3. Triage Human Feedback (agree/disagree)** | `/run-workflow Run workflows/human_feedback_workflow.py` | `tasks/<ID>/HUMAN_FEEDBACK.md` | `runs/<ID>/feedback_resolution/REVIEWER_RESPONSE.md` + updated deliverable |
+| **4. Clean-Slate Multi-Output KPI Audit** | `/run-workflow Run workflows/clean_slate_kpi_audit.py` | Generated `runs/*/final_delivery/` or `EXTERNAL_SUBMISSION/` | `runs/_kpi_audit/KPI_REPORT.md` (4 KPI & gap tables) |
+| **5. Flush Tasks/Outputs & Refresh Context** | `/run-workflow Run workflows/manage_workspace_workflow.py` | Pass `action="list\|new\|flush_outputs\|flush_task\|flush_state\|refresh\|reset_all"` | Clean workspace + `state/context_manifest.json` |
+
+---
+
 ## Architecture Overview (All 9 Stages)
 
 1. **Deterministic Orchestrator** (`orchestrator/runner.py` or `workflows/zero_defect_workflow.py`): Owns the state machine, immutable candidate staging, execution-gate verification, Anti-FP filtering, regression checks, oscillation detection, and persistent scorecards.
