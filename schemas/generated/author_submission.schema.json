@@ -1,0 +1,526 @@
+{
+  "$defs": {
+    "ClaimEvidenceMapping": {
+      "properties": {
+        "claim_excerpt": {
+          "title": "Claim Excerpt",
+          "type": "string"
+        },
+        "source_type": {
+          "enum": [
+            "guideline_clause",
+            "task_context",
+            "observed_execution"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        },
+        "source_ref": {
+          "description": "Guideline clause ID, task section, or tool_call_id.",
+          "title": "Source Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "claim_excerpt",
+        "source_type",
+        "source_ref"
+      ],
+      "title": "ClaimEvidenceMapping",
+      "type": "object"
+    },
+    "CodeBlockExecution": {
+      "properties": {
+        "artifact_path": {
+          "title": "Artifact Path",
+          "type": "string"
+        },
+        "block_id": {
+          "description": "File path, fenced block ID, or test target.",
+          "title": "Block Id",
+          "type": "string"
+        },
+        "content_sha256": {
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "description": "Exact ToolCall.id from run_command; cross-verified against host hook ledger.",
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "exit_code": {
+          "title": "Exit Code",
+          "type": "integer"
+        },
+        "observed_output_excerpt": {
+          "title": "Observed Output Excerpt",
+          "type": "string"
+        },
+        "expected_output_summary": {
+          "title": "Expected Output Summary",
+          "type": "string"
+        },
+        "matches_expected": {
+          "title": "Matches Expected",
+          "type": "boolean"
+        },
+        "warnings_or_errors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings Or Errors",
+          "type": "array"
+        }
+      },
+      "required": [
+        "artifact_path",
+        "block_id",
+        "content_sha256",
+        "command",
+        "tool_call_id",
+        "exit_code",
+        "observed_output_excerpt",
+        "expected_output_summary",
+        "matches_expected"
+      ],
+      "title": "CodeBlockExecution",
+      "type": "object"
+    },
+    "DefectResolution": {
+      "properties": {
+        "defect_id": {
+          "title": "Defect Id",
+          "type": "string"
+        },
+        "how_fixed": {
+          "title": "How Fixed",
+          "type": "string"
+        },
+        "modified_files": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Modified Files",
+          "type": "array"
+        },
+        "verification_tool_call_id": {
+          "title": "Verification Tool Call Id",
+          "type": "string"
+        },
+        "regression_check_command": {
+          "title": "Regression Check Command",
+          "type": "string"
+        }
+      },
+      "required": [
+        "defect_id",
+        "how_fixed",
+        "modified_files",
+        "verification_tool_call_id",
+        "regression_check_command"
+      ],
+      "title": "DefectResolution",
+      "type": "object"
+    },
+    "DeliverableFile": {
+      "properties": {
+        "relative_path": {
+          "title": "Relative Path",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "primary_response",
+            "source_code",
+            "test_suite",
+            "setup_script",
+            "data_or_config"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "relative_path",
+        "sha256",
+        "role"
+      ],
+      "title": "DeliverableFile",
+      "type": "object"
+    },
+    "EdgeCaseTest": {
+      "properties": {
+        "case_name": {
+          "title": "Case Name",
+          "type": "string"
+        },
+        "input_or_condition": {
+          "title": "Input Or Condition",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "exit_code": {
+          "title": "Exit Code",
+          "type": "integer"
+        },
+        "observed_behavior": {
+          "title": "Observed Behavior",
+          "type": "string"
+        },
+        "expected_behavior": {
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "case_name",
+        "input_or_condition",
+        "command",
+        "tool_call_id",
+        "exit_code",
+        "observed_behavior",
+        "expected_behavior",
+        "passed"
+      ],
+      "title": "EdgeCaseTest",
+      "type": "object"
+    },
+    "ExecutionEvidenceLog": {
+      "description": "Machine-verifiable autonomous execution log required from Author and Tiers 2-7.",
+      "properties": {
+        "actor_role": {
+          "title": "Actor Role",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "sandbox_state": {
+          "$ref": "#/$defs/SandboxState"
+        },
+        "code_blocks_run": {
+          "items": {
+            "$ref": "#/$defs/CodeBlockExecution"
+          },
+          "title": "Code Blocks Run",
+          "type": "array"
+        },
+        "commands_executed": {
+          "description": "Chronological list of shell commands executed autonomously.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Commands Executed",
+          "type": "array"
+        },
+        "exit_codes": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Mapping of tool_call_id -> observed exit code.",
+          "title": "Exit Codes",
+          "type": "object"
+        },
+        "observed_vs_expected_results": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Observed Vs Expected Results",
+          "type": "array"
+        },
+        "edge_cases_tested": {
+          "items": {
+            "$ref": "#/$defs/EdgeCaseTest"
+          },
+          "title": "Edge Cases Tested",
+          "type": "array"
+        },
+        "all_code_verified_clean": {
+          "title": "All Code Verified Clean",
+          "type": "boolean"
+        },
+        "undeclared_dependencies_detected": {
+          "default": false,
+          "title": "Undeclared Dependencies Detected",
+          "type": "boolean"
+        },
+        "non_determinism_detected": {
+          "default": false,
+          "title": "Non Determinism Detected",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "actor_role",
+        "revision",
+        "sandbox_state",
+        "code_blocks_run",
+        "commands_executed",
+        "exit_codes",
+        "observed_vs_expected_results",
+        "all_code_verified_clean"
+      ],
+      "title": "ExecutionEvidenceLog",
+      "type": "object"
+    },
+    "PassRecord": {
+      "properties": {
+        "pass_name": {
+          "enum": [
+            "pass_1_guideline_compliance",
+            "pass_2_execution_and_fact_audit",
+            "pass_3_completeness_and_self_containment",
+            "pass_4_precision_logic_and_edge_cases",
+            "pass_5_final_adversarial_sweep"
+          ],
+          "title": "Pass Name",
+          "type": "string"
+        },
+        "checks_performed": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Checks Performed",
+          "type": "array"
+        },
+        "issues_found_and_resolved": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Issues Found And Resolved",
+          "type": "array"
+        },
+        "residual_risks": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Residual Risks",
+          "type": "array"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pass_name",
+        "checks_performed",
+        "passed"
+      ],
+      "title": "PassRecord",
+      "type": "object"
+    },
+    "ReadAloudRecord": {
+      "properties": {
+        "round_name": {
+          "enum": [
+            "read_aloud_1_literal_mechanics",
+            "read_aloud_2_standalone_clarity",
+            "read_aloud_3_skeptical_auditor"
+          ],
+          "title": "Round Name",
+          "type": "string"
+        },
+        "sections_audited": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sections Audited",
+          "type": "array"
+        },
+        "literal_or_clarity_fixes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Literal Or Clarity Fixes",
+          "type": "array"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "round_name",
+        "sections_audited",
+        "passed"
+      ],
+      "title": "ReadAloudRecord",
+      "type": "object"
+    },
+    "SandboxState": {
+      "properties": {
+        "os_sandbox_available": {
+          "title": "Os Sandbox Available",
+          "type": "boolean"
+        },
+        "sandbox_backend": {
+          "description": "e.g., linux-namespaces, macos-seatbelt, docker-cleanroom, subprocess-isolated",
+          "title": "Sandbox Backend",
+          "type": "string"
+        },
+        "workspace_path": {
+          "title": "Workspace Path",
+          "type": "string"
+        },
+        "candidate_sha256_before": {
+          "title": "Candidate Sha256 Before",
+          "type": "string"
+        },
+        "candidate_sha256_after": {
+          "title": "Candidate Sha256 After",
+          "type": "string"
+        },
+        "clean_room_verified": {
+          "title": "Clean Room Verified",
+          "type": "boolean"
+        },
+        "environment_snapshot": {
+          "description": "OS, runtime versions, and key tool versions observed inside the sandbox.",
+          "title": "Environment Snapshot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "os_sandbox_available",
+        "sandbox_backend",
+        "workspace_path",
+        "candidate_sha256_before",
+        "candidate_sha256_after",
+        "clean_room_verified",
+        "environment_snapshot"
+      ],
+      "title": "SandboxState",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "deliverable_entrypoint": {
+      "description": "Main deliverable path, e.g., deliverable.md",
+      "title": "Deliverable Entrypoint",
+      "type": "string"
+    },
+    "deliverable_manifest": {
+      "items": {
+        "$ref": "#/$defs/DeliverableFile"
+      },
+      "minItems": 1,
+      "title": "Deliverable Manifest",
+      "type": "array"
+    },
+    "reproducible_setup_commands": {
+      "description": "Exact commands to bootstrap dependencies and run all code from scratch.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Reproducible Setup Commands",
+      "type": "array"
+    },
+    "phase_a_drafting_passes": {
+      "items": {
+        "$ref": "#/$defs/PassRecord"
+      },
+      "maxItems": 5,
+      "minItems": 5,
+      "title": "Phase A Drafting Passes",
+      "type": "array"
+    },
+    "phase_a_read_alouds": {
+      "items": {
+        "$ref": "#/$defs/ReadAloudRecord"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Phase A Read Alouds",
+      "type": "array"
+    },
+    "phase_b_hostile_self_review_passes": {
+      "items": {
+        "$ref": "#/$defs/PassRecord"
+      },
+      "maxItems": 5,
+      "minItems": 5,
+      "title": "Phase B Hostile Self Review Passes",
+      "type": "array"
+    },
+    "phase_b_hostile_read_alouds": {
+      "items": {
+        "$ref": "#/$defs/ReadAloudRecord"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Phase B Hostile Read Alouds",
+      "type": "array"
+    },
+    "self_caught_and_fixed_defects": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Self Caught And Fixed Defects",
+      "type": "array"
+    },
+    "claims_to_evidence_map": {
+      "items": {
+        "$ref": "#/$defs/ClaimEvidenceMapping"
+      },
+      "minItems": 1,
+      "title": "Claims To Evidence Map",
+      "type": "array"
+    },
+    "prior_defect_resolutions": {
+      "items": {
+        "$ref": "#/$defs/DefectResolution"
+      },
+      "title": "Prior Defect Resolutions",
+      "type": "array"
+    },
+    "execution_evidence": {
+      "$ref": "#/$defs/ExecutionEvidenceLog"
+    }
+  },
+  "required": [
+    "revision",
+    "deliverable_entrypoint",
+    "deliverable_manifest",
+    "reproducible_setup_commands",
+    "phase_a_drafting_passes",
+    "phase_a_read_alouds",
+    "phase_b_hostile_self_review_passes",
+    "phase_b_hostile_read_alouds",
+    "claims_to_evidence_map",
+    "execution_evidence"
+  ],
+  "title": "AuthorSubmission",
+  "type": "object"
+}

@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "DeliverableFile": {
+      "properties": {
+        "relative_path": {
+          "title": "Relative Path",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "primary_response",
+            "source_code",
+            "test_suite",
+            "setup_script",
+            "data_or_config"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "relative_path",
+        "sha256",
+        "role"
+      ],
+      "title": "DeliverableFile",
+      "type": "object"
+    }
+  },
+  "description": "Stage 9 Output Agent packaging and byte-identity verification summary.",
+  "properties": {
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "approved_candidate_sha256": {
+      "title": "Approved Candidate Sha256",
+      "type": "string"
+    },
+    "packaged_files": {
+      "items": {
+        "$ref": "#/$defs/DeliverableFile"
+      },
+      "minItems": 1,
+      "title": "Packaged Files",
+      "type": "array"
+    },
+    "summary_report_path": {
+      "title": "Summary Report Path",
+      "type": "string"
+    },
+    "packaging_commands_run": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Packaging Commands Run",
+      "type": "array"
+    },
+    "re_execution_verified": {
+      "default": true,
+      "title": "Re Execution Verified",
+      "type": "boolean"
+    },
+    "notes": {
+      "title": "Notes",
+      "type": "string"
+    }
+  },
+  "required": [
+    "revision",
+    "approved_candidate_sha256",
+    "packaged_files",
+    "summary_report_path",
+    "notes"
+  ],
+  "title": "OutputPackageReport",
+  "type": "object"
+}

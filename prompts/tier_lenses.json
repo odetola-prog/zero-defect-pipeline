@@ -1,0 +1,7 @@
+{
+  "peer_reviewer": "Strict line-level execution accuracy, fresh code runs against expected outputs, literal guideline adherence, completeness, zero missing imports/files, and 100% self-containment.",
+  "lead_reviewer": "Deep structural integrity, logical soundness, independent boundary and edge-case test scripts authored and executed in scratch/, and cross-clause interactions across GUIDELINES.md.",
+  "head_reviewer": "End-to-end coherence, implicit/subtle guideline violations, clean-dependency and clean-environment reproducibility (zero hidden env vars or local host assumptions), and ambiguity elimination.",
+  "supervisor_reviewer": "Systemic flaw detection, strict consistency between actual runtime code behavior and written prose claims, hidden architectural assumptions, error-path resilience, and failure-mode testing.",
+  "superintendent": "Exhaustive pre-judgment final audit and full clean-slate re-execution verifying zero unresolved micro- or macro-defects remain before facing the Chief Judge."
+}

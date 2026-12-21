@@ -1,0 +1,64 @@
+{
+  "description": "Binding ruling issued when two reviewers produce conflicting defect directives.",
+  "properties": {
+    "ruling": {
+      "enum": [
+        "RESOLVABLE_PRECEDENCE",
+        "GENUINE_SPEC_AMBIGUITY"
+      ],
+      "title": "Ruling",
+      "type": "string"
+    },
+    "overturned_defect_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Overturned Defect Id"
+    },
+    "upheld_defect_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Upheld Defect Id"
+    },
+    "authoritative_clause": {
+      "title": "Authoritative Clause",
+      "type": "string"
+    },
+    "binding_interpretation": {
+      "title": "Binding Interpretation",
+      "type": "string"
+    },
+    "human_escalation_question": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Human Escalation Question"
+    }
+  },
+  "required": [
+    "ruling",
+    "authoritative_clause",
+    "binding_interpretation"
+  ],
+  "title": "ArbiterRuling",
+  "type": "object"
+}

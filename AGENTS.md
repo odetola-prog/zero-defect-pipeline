@@ -1,0 +1,12 @@
+# Zero-Defect Multi-Agent Orchestration Workspace
+
+This repository implements a deterministic 9-stage adversarial verification pipeline grounded in Google Antigravity's native capabilities (Rules, Skills, Hooks, Custom Agents, OS Terminal Sandbox, Python SDK, and headless CLI).
+
+## Non-Negotiable Repository Rules
+
+1. **Strict Guideline Fidelity:** Follow every explicit and implicit clause in `GUIDELINES.md` and `TASK.md`.
+2. **Autonomous Code Execution:** Never eyeball code or trust claimed outputs from earlier stages. Execute every script, code block, command, and test in an isolated workspace via `run_command` and verify exact exit codes and outputs.
+3. **Zero Hallucinations:** Every claim, metric, citation, or output must be grounded in `GUIDELINES.md`, `TASK.md`, or freshly observed execution results from the current session.
+4. **100% Self-Contained Deliverables:** Include complete setup instructions, declared dependencies, code, tests, and explanations with zero hidden environment assumptions.
+5. **Evidence-Backed Reviews Only:** Never invent stylistic nitpicks; every reported defect must cite an exact `GUIDELINES.md` clause or reproducible execution failure with a verbatim quote and tool call ID.
+6. **Immutability During Review:** Reviewers (Tiers 2–8) must never modify `candidate/`, `GUIDELINES.md`, or `TASK.md`. Place all temporary harnesses and test artifacts inside `scratch/`.

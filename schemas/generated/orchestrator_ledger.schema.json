@@ -1,0 +1,332 @@
+{
+  "$defs": {
+    "EscapedDefectAttribution": {
+      "properties": {
+        "defect_id": {
+          "title": "Defect Id",
+          "type": "string"
+        },
+        "caught_by": {
+          "title": "Caught By",
+          "type": "string"
+        },
+        "missed_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missed By",
+          "type": "array"
+        },
+        "severity": {
+          "enum": [
+            "major",
+            "minor"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "guideline_violation",
+            "execution_failure",
+            "output_mismatch",
+            "factual_hallucination",
+            "completeness_or_self_containment",
+            "logic_or_edge_case",
+            "undeclared_dependency_or_state_leak",
+            "non_determinism",
+            "regression"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "guideline_clause": {
+          "title": "Guideline Clause",
+          "type": "string"
+        }
+      },
+      "required": [
+        "defect_id",
+        "caught_by",
+        "missed_by",
+        "severity",
+        "category",
+        "guideline_clause"
+      ],
+      "title": "EscapedDefectAttribution",
+      "type": "object"
+    },
+    "GateOutcomeRecord": {
+      "properties": {
+        "gate": {
+          "title": "Gate",
+          "type": "string"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "SUBMITTED",
+            "APPROVE",
+            "REJECT",
+            "GATE_ERROR",
+            "PACKAGED"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "hook_verified_commands": {
+          "title": "Hook Verified Commands",
+          "type": "integer"
+        },
+        "duration_seconds": {
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsageSummary"
+        },
+        "defects_accepted": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Defects Accepted",
+          "type": "array"
+        },
+        "defects_discarded_as_false_positive": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Defects Discarded As False Positive",
+          "type": "array"
+        }
+      },
+      "required": [
+        "gate",
+        "conversation_id",
+        "verdict",
+        "hook_verified_commands",
+        "duration_seconds"
+      ],
+      "title": "GateOutcomeRecord",
+      "type": "object"
+    },
+    "RegressionCheck": {
+      "properties": {
+        "defect_id": {
+          "title": "Defect Id",
+          "type": "string"
+        },
+        "repro_command": {
+          "title": "Repro Command",
+          "type": "string"
+        },
+        "expected_exit_code": {
+          "default": 0,
+          "title": "Expected Exit Code",
+          "type": "integer"
+        },
+        "added_in_revision": {
+          "minimum": 1,
+          "title": "Added In Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "defect_id",
+        "repro_command",
+        "added_in_revision"
+      ],
+      "title": "RegressionCheck",
+      "type": "object"
+    },
+    "RevisionRecord": {
+      "properties": {
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "candidate_dir": {
+          "title": "Candidate Dir",
+          "type": "string"
+        },
+        "candidate_sha256": {
+          "title": "Candidate Sha256",
+          "type": "string"
+        },
+        "gate_outcomes": {
+          "items": {
+            "$ref": "#/$defs/GateOutcomeRecord"
+          },
+          "title": "Gate Outcomes",
+          "type": "array"
+        },
+        "escaped_defect_attributions": {
+          "items": {
+            "$ref": "#/$defs/EscapedDefectAttribution"
+          },
+          "title": "Escaped Defect Attributions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "revision",
+        "candidate_dir",
+        "candidate_sha256"
+      ],
+      "title": "RevisionRecord",
+      "type": "object"
+    },
+    "TokenUsageSummary": {
+      "properties": {
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "thinking_tokens": {
+          "default": 0,
+          "title": "Thinking Tokens",
+          "type": "integer"
+        },
+        "total_tokens": {
+          "default": 0,
+          "title": "Total Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "TokenUsageSummary",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "agy-cli",
+        "live",
+        "dry-run"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "status": {
+      "default": "IN_PROGRESS",
+      "enum": [
+        "IN_PROGRESS",
+        "APPROVED_AND_DELIVERED",
+        "ESCALATED_MAX_REVISIONS",
+        "ESCALATED_OSCILLATION",
+        "ESCALATED_AMBIGUOUS_GUIDELINE",
+        "FAILED_EXECUTION_GATE"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "current_revision": {
+      "default": 0,
+      "title": "Current Revision",
+      "type": "integer"
+    },
+    "current_gate": {
+      "default": "init",
+      "title": "Current Gate",
+      "type": "string"
+    },
+    "guidelines_path": {
+      "title": "Guidelines Path",
+      "type": "string"
+    },
+    "guidelines_sha256": {
+      "title": "Guidelines Sha256",
+      "type": "string"
+    },
+    "task_path": {
+      "title": "Task Path",
+      "type": "string"
+    },
+    "task_sha256": {
+      "title": "Task Sha256",
+      "type": "string"
+    },
+    "max_revisions": {
+      "default": 6,
+      "title": "Max Revisions",
+      "type": "integer"
+    },
+    "max_same_clause_rejections": {
+      "default": 2,
+      "title": "Max Same Clause Rejections",
+      "type": "integer"
+    },
+    "revisions": {
+      "items": {
+        "$ref": "#/$defs/RevisionRecord"
+      },
+      "title": "Revisions",
+      "type": "array"
+    },
+    "regression_suite": {
+      "items": {
+        "$ref": "#/$defs/RegressionCheck"
+      },
+      "title": "Regression Suite",
+      "type": "array"
+    },
+    "clarifications": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Clarifications",
+      "type": "array"
+    },
+    "escalation_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Escalation Reason"
+    },
+    "final_delivery_dir": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Final Delivery Dir"
+    },
+    "cumulative_usage": {
+      "$ref": "#/$defs/TokenUsageSummary"
+    }
+  },
+  "required": [
+    "run_id",
+    "mode",
+    "guidelines_path",
+    "guidelines_sha256",
+    "task_path",
+    "task_sha256"
+  ],
+  "title": "OrchestratorLedger",
+  "type": "object"
+}

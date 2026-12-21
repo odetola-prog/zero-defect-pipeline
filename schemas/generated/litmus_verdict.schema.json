@@ -1,0 +1,456 @@
+{
+  "$defs": {
+    "CleanRoomDefect": {
+      "properties": {
+        "defect_id": {
+          "description": "Clean-room defect ID, e.g., CR-001",
+          "pattern": "^CR-\\d{3}$",
+          "title": "Defect Id",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "guideline_violation",
+            "execution_failure",
+            "output_mismatch",
+            "factual_hallucination",
+            "completeness_or_self_containment",
+            "logic_or_edge_case",
+            "undeclared_dependency_or_state_leak",
+            "non_determinism",
+            "regression"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "major",
+            "minor"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "guideline_clause": {
+          "title": "Guideline Clause",
+          "type": "string"
+        },
+        "file_path": {
+          "title": "File Path",
+          "type": "string"
+        },
+        "line_range": {
+          "title": "Line Range",
+          "type": "string"
+        },
+        "quoted_excerpt": {
+          "minLength": 5,
+          "title": "Quoted Excerpt",
+          "type": "string"
+        },
+        "repro_command_or_error": {
+          "title": "Repro Command Or Error",
+          "type": "string"
+        },
+        "evidence_tool_call_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Tool Call Ids",
+          "type": "array"
+        },
+        "expected_behavior": {
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "required_fix": {
+          "title": "Required Fix",
+          "type": "string"
+        }
+      },
+      "required": [
+        "defect_id",
+        "category",
+        "severity",
+        "guideline_clause",
+        "file_path",
+        "line_range",
+        "quoted_excerpt",
+        "repro_command_or_error",
+        "evidence_tool_call_ids",
+        "expected_behavior",
+        "required_fix"
+      ],
+      "title": "CleanRoomDefect",
+      "type": "object"
+    },
+    "CleanRoomExecutionEvidence": {
+      "description": "Execution evidence schema for the blind clean-room auditor (no pipeline metadata).",
+      "properties": {
+        "sandbox_state": {
+          "$ref": "#/$defs/SandboxState"
+        },
+        "code_blocks_run": {
+          "items": {
+            "$ref": "#/$defs/CodeBlockExecution"
+          },
+          "title": "Code Blocks Run",
+          "type": "array"
+        },
+        "commands_executed": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Commands Executed",
+          "type": "array"
+        },
+        "exit_codes": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Exit Codes",
+          "type": "object"
+        },
+        "observed_vs_expected_results": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Observed Vs Expected Results",
+          "type": "array"
+        },
+        "edge_cases_tested": {
+          "items": {
+            "$ref": "#/$defs/EdgeCaseTest"
+          },
+          "title": "Edge Cases Tested",
+          "type": "array"
+        },
+        "all_code_verified_clean": {
+          "title": "All Code Verified Clean",
+          "type": "boolean"
+        },
+        "undeclared_dependencies_detected": {
+          "default": false,
+          "title": "Undeclared Dependencies Detected",
+          "type": "boolean"
+        },
+        "non_determinism_detected": {
+          "default": false,
+          "title": "Non Determinism Detected",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sandbox_state",
+        "code_blocks_run",
+        "commands_executed",
+        "exit_codes",
+        "observed_vs_expected_results",
+        "all_code_verified_clean"
+      ],
+      "title": "CleanRoomExecutionEvidence",
+      "type": "object"
+    },
+    "CodeBlockExecution": {
+      "properties": {
+        "artifact_path": {
+          "title": "Artifact Path",
+          "type": "string"
+        },
+        "block_id": {
+          "description": "File path, fenced block ID, or test target.",
+          "title": "Block Id",
+          "type": "string"
+        },
+        "content_sha256": {
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "description": "Exact ToolCall.id from run_command; cross-verified against host hook ledger.",
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "exit_code": {
+          "title": "Exit Code",
+          "type": "integer"
+        },
+        "observed_output_excerpt": {
+          "title": "Observed Output Excerpt",
+          "type": "string"
+        },
+        "expected_output_summary": {
+          "title": "Expected Output Summary",
+          "type": "string"
+        },
+        "matches_expected": {
+          "title": "Matches Expected",
+          "type": "boolean"
+        },
+        "warnings_or_errors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings Or Errors",
+          "type": "array"
+        }
+      },
+      "required": [
+        "artifact_path",
+        "block_id",
+        "content_sha256",
+        "command",
+        "tool_call_id",
+        "exit_code",
+        "observed_output_excerpt",
+        "expected_output_summary",
+        "matches_expected"
+      ],
+      "title": "CodeBlockExecution",
+      "type": "object"
+    },
+    "EdgeCaseTest": {
+      "properties": {
+        "case_name": {
+          "title": "Case Name",
+          "type": "string"
+        },
+        "input_or_condition": {
+          "title": "Input Or Condition",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "exit_code": {
+          "title": "Exit Code",
+          "type": "integer"
+        },
+        "observed_behavior": {
+          "title": "Observed Behavior",
+          "type": "string"
+        },
+        "expected_behavior": {
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "case_name",
+        "input_or_condition",
+        "command",
+        "tool_call_id",
+        "exit_code",
+        "observed_behavior",
+        "expected_behavior",
+        "passed"
+      ],
+      "title": "EdgeCaseTest",
+      "type": "object"
+    },
+    "PassRecord": {
+      "properties": {
+        "pass_name": {
+          "enum": [
+            "pass_1_guideline_compliance",
+            "pass_2_execution_and_fact_audit",
+            "pass_3_completeness_and_self_containment",
+            "pass_4_precision_logic_and_edge_cases",
+            "pass_5_final_adversarial_sweep"
+          ],
+          "title": "Pass Name",
+          "type": "string"
+        },
+        "checks_performed": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Checks Performed",
+          "type": "array"
+        },
+        "issues_found_and_resolved": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Issues Found And Resolved",
+          "type": "array"
+        },
+        "residual_risks": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Residual Risks",
+          "type": "array"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pass_name",
+        "checks_performed",
+        "passed"
+      ],
+      "title": "PassRecord",
+      "type": "object"
+    },
+    "ReadAloudRecord": {
+      "properties": {
+        "round_name": {
+          "enum": [
+            "read_aloud_1_literal_mechanics",
+            "read_aloud_2_standalone_clarity",
+            "read_aloud_3_skeptical_auditor"
+          ],
+          "title": "Round Name",
+          "type": "string"
+        },
+        "sections_audited": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sections Audited",
+          "type": "array"
+        },
+        "literal_or_clarity_fixes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Literal Or Clarity Fixes",
+          "type": "array"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "round_name",
+        "sections_audited",
+        "passed"
+      ],
+      "title": "ReadAloudRecord",
+      "type": "object"
+    },
+    "SandboxState": {
+      "properties": {
+        "os_sandbox_available": {
+          "title": "Os Sandbox Available",
+          "type": "boolean"
+        },
+        "sandbox_backend": {
+          "description": "e.g., linux-namespaces, macos-seatbelt, docker-cleanroom, subprocess-isolated",
+          "title": "Sandbox Backend",
+          "type": "string"
+        },
+        "workspace_path": {
+          "title": "Workspace Path",
+          "type": "string"
+        },
+        "candidate_sha256_before": {
+          "title": "Candidate Sha256 Before",
+          "type": "string"
+        },
+        "candidate_sha256_after": {
+          "title": "Candidate Sha256 After",
+          "type": "string"
+        },
+        "clean_room_verified": {
+          "title": "Clean Room Verified",
+          "type": "boolean"
+        },
+        "environment_snapshot": {
+          "description": "OS, runtime versions, and key tool versions observed inside the sandbox.",
+          "title": "Environment Snapshot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "os_sandbox_available",
+        "sandbox_backend",
+        "workspace_path",
+        "candidate_sha256_before",
+        "candidate_sha256_after",
+        "clean_room_verified",
+        "environment_snapshot"
+      ],
+      "title": "SandboxState",
+      "type": "object"
+    }
+  },
+  "description": "Schema passed to the blind Tier 8 Litmus instance (zero hints about prior tiers).",
+  "properties": {
+    "candidate_sha256": {
+      "title": "Candidate Sha256",
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "APPROVE",
+        "REJECT"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "audit_passes": {
+      "items": {
+        "$ref": "#/$defs/PassRecord"
+      },
+      "maxItems": 5,
+      "minItems": 5,
+      "title": "Audit Passes",
+      "type": "array"
+    },
+    "read_aloud_rounds": {
+      "items": {
+        "$ref": "#/$defs/ReadAloudRecord"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Read Aloud Rounds",
+      "type": "array"
+    },
+    "execution_evidence": {
+      "$ref": "#/$defs/CleanRoomExecutionEvidence"
+    },
+    "defects": {
+      "items": {
+        "$ref": "#/$defs/CleanRoomDefect"
+      },
+      "title": "Defects",
+      "type": "array"
+    },
+    "concise_rationale": {
+      "title": "Concise Rationale",
+      "type": "string"
+    }
+  },
+  "required": [
+    "candidate_sha256",
+    "verdict",
+    "audit_passes",
+    "read_aloud_rounds",
+    "execution_evidence",
+    "concise_rationale"
+  ],
+  "title": "CleanRoomAuditVerdict",
+  "type": "object"
+}
