@@ -1,18 +1,20 @@
-# Antigravity Dynamic Workflow: Clean-Slate Multi-Output KPI Audit & Gap Analysis
+# Antigravity Dynamic Workflow: Clean-Slate Multi-Output KPI Audit & Gap Analysis (Multi-Profile)
 #
 # Instantiates a fresh, blind, zero-history Clean-Slate Auditor (`zdp-kpi-auditor`)
-# for EVERY generated (or external) output, audits with maximum strictness against
-# `inputs/GUIDELINES.md`, runs automated QC linters & code verification, and produces
-# executive KPI tables + pillar-by-pillar gap analysis + defect register.
+# for EVERY generated (or external) output across one profile or ALL profiles, runs
+# each profile's automated QC linter & code verification, and dynamically builds
+# 4 KPI & Gap Analysis tables using the exact section headings from each profile's GUIDELINES.md.
 #
 # Launch inside Antigravity App:
-#   /run-workflow Run workflows/clean_slate_kpi_audit.py
+#   /run-workflow Run 4                       (audits final_delivery across all profiles)
+#   /run-workflow Run 4 csat-authoring        (audits csat-authoring outputs only)
+#   /run-workflow Run 4 orchestrator all      (audits generated + external orchestrator outputs)
+#   /run-workflow Run 4 external              (audits external submissions across all profiles)
 #
 # Optional args:
-#   source          (default: "final_delivery" — audits runs/<ID>/final_delivery/deliverable/;
-#                    also supports "external" for tasks/<ID>/EXTERNAL_SUBMISSION/, or "all" for both)
+#   profile         (default: "all" — or "csat-authoring", "csat-review", "golden-rubric", "orchestrator")
+#   source          (default: "final_delivery" — or "external", or "all")
 #   task_ids        (default: "all" — or comma-separated e.g. "CSAT051,CSAT052")
-#   guidelines_path (default: "inputs/GUIDELINES.md")
 #   review_model    (default: "inherit")
 #
 # Outputs:
@@ -26,19 +28,13 @@ import os
 import re
 import shutil
 
-phase("Initialize Clean-Slate Multi-Output KPI Audit")
+phase("Initialize Clean-Slate Multi-Profile KPI Audit")
 
 ws_root = os.path.abspath(args.get("workspace_root", os.getcwd()))
-guidelines_rel = args.get("guidelines_path", "inputs/GUIDELINES.md")
+profile_arg = str(args.get("profile", "all") or "all").strip()
 source_mode = str(args.get("source", "final_delivery") or "final_delivery").strip().lower()
 task_ids_arg = str(args.get("task_ids", "all") or "all").strip()
 review_model = args.get("review_model", "inherit")
-
-guidelines_abs = os.path.abspath(os.path.join(ws_root, guidelines_rel))
-guidelines_text = await call_tool("read_file", Path=guidelines_abs)
-guidelines_sha = hashlib.sha256(guidelines_text.encode("utf-8")).hexdigest()
-valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
-valid_clauses.add("EXECUTION_INVARIANT")
 
 
 def safe_clear_dir(abs_dir):
@@ -66,20 +62,71 @@ def list_files(dir_abs):
     return sorted(out)
 
 
+def parse_guideline_pillars(md_text):
+    """Auto-extract `## <N>. <Heading>` section labels from any GUIDELINES.md file."""
+    pillars = {}
+    for m in re.finditer(r"^##\s+(\d+)\.\s+(.+?)\s*$", md_text, flags=re.MULTILINE):
+        sec_num = m.group(1)
+        sec_title = m.group(2).strip()
+        pillars[f"G-{sec_num}"] = f"G-{sec_num} {sec_title}"
+    pillars["EXEC"] = "EXEC Autonomous Execution Invariant"
+    return pillars
+
+
 # Always start from a completely clean staging slate
 kpi_stage_root = os.path.join(ws_root, "cleanroom_audit", "kpi_batch")
 safe_clear_dir(kpi_stage_root)
 safe_remove_file(os.path.join(ws_root, ".zdp_hook_audit.jsonl"))
 
 requested = None if task_ids_arg.lower() == "all" else {t.strip() for t in task_ids_arg.split(",") if t.strip()}
-audit_targets = []
 
-# 1. Discover generated workflow outputs under runs/<ID>/final_delivery/deliverable/
-if source_mode in ("final_delivery", "all"):
-    runs_dir = os.path.join(ws_root, "runs")
-    if os.path.isdir(runs_dir):
+# Build list of profile spaces to audit
+profile_spaces = []
+profiles_dir = os.path.join(ws_root, "profiles")
+if os.path.isdir(profiles_dir):
+    for pname in sorted(os.listdir(profiles_dir)):
+        if pname.startswith((".", "_")):
+            continue
+        if profile_arg.lower() != "all" and pname != profile_arg:
+            continue
+        g_rel = f"profiles/{pname}/GUIDELINES.md"
+        if os.path.isfile(os.path.join(ws_root, g_rel)):
+            linter_rel = f"profiles/{pname}/lint.py"
+            profile_spaces.append(
+                {
+                    "profile": pname,
+                    "guidelines_rel": g_rel,
+                    "tasks_root_rel": f"profiles/{pname}/tasks",
+                    "runs_root_rel": f"runs/{pname}",
+                    "linter_rel": linter_rel if os.path.isfile(os.path.join(ws_root, linter_rel)) else "",
+                }
+            )
+
+if profile_arg.lower() in ("all", "default", "root"):
+    if os.path.isfile(os.path.join(ws_root, "inputs", "GUIDELINES.md")):
+        profile_spaces.append(
+            {
+                "profile": "default",
+                "guidelines_rel": "inputs/GUIDELINES.md",
+                "tasks_root_rel": "tasks",
+                "runs_root_rel": "runs",
+                "linter_rel": "scripts/lint_csat_deliverable.py",
+            }
+        )
+
+audit_targets = []
+profile_names_set = {sp["profile"] for sp in profile_spaces}
+
+for sp in profile_spaces:
+    pname = sp["profile"]
+    runs_dir = os.path.join(ws_root, sp["runs_root_rel"])
+    tasks_dir = os.path.join(ws_root, sp["tasks_root_rel"])
+
+    if source_mode in ("final_delivery", "all") and os.path.isdir(runs_dir):
         for entry in sorted(os.listdir(runs_dir)):
             if entry.startswith((".", "_")):
+                continue
+            if pname == "default" and entry in profile_names_set:
                 continue
             if requested is not None and entry not in requested:
                 continue
@@ -87,12 +134,13 @@ if source_mode in ("final_delivery", "all"):
             files = list_files(deliv_abs)
             if not files:
                 continue
-            t_rel = f"tasks/{entry}/TASK.md"
+            t_rel = f"{sp['tasks_root_rel']}/{entry}/TASK.md"
             if not os.path.isfile(os.path.join(ws_root, t_rel)):
                 t_rel = "inputs/TASK.md"
             audit_targets.append(
                 {
-                    "audit_key": f"{entry}__final",
+                    **sp,
+                    "audit_key": f"{pname}__{entry}__final",
                     "task_id": entry,
                     "source_kind": "final_delivery",
                     "src_dir_abs": deliv_abs,
@@ -101,10 +149,7 @@ if source_mode in ("final_delivery", "all"):
                 }
             )
 
-# 2. Discover external submissions under tasks/<ID>/EXTERNAL_SUBMISSION/
-if source_mode in ("external", "all"):
-    tasks_dir = os.path.join(ws_root, "tasks")
-    if os.path.isdir(tasks_dir):
+    if source_mode in ("external", "all") and os.path.isdir(tasks_dir):
         for entry in sorted(os.listdir(tasks_dir)):
             if entry.startswith((".", "_")):
                 continue
@@ -112,11 +157,12 @@ if source_mode in ("external", "all"):
                 continue
             ext_abs = os.path.join(tasks_dir, entry, "EXTERNAL_SUBMISSION")
             files = list_files(ext_abs)
-            t_rel = f"tasks/{entry}/TASK.md"
+            t_rel = f"{sp['tasks_root_rel']}/{entry}/TASK.md"
             if files and os.path.isfile(os.path.join(ws_root, t_rel)):
                 audit_targets.append(
                     {
-                        "audit_key": f"{entry}__external",
+                        **sp,
+                        "audit_key": f"{pname}__{entry}__external",
                         "task_id": entry,
                         "source_kind": "external_submission",
                         "src_dir_abs": ext_abs,
@@ -125,7 +171,7 @@ if source_mode in ("external", "all"):
                     }
                 )
 
-log(f"Discovered {len(audit_targets)} output(s) for clean-slate KPI audit.")
+log(f"Discovered {len(audit_targets)} output(s) for clean-slate KPI audit (profile='{profile_arg}', source='{source_mode}').")
 
 KPI_FINDING_SCHEMA = {
     "type": "object",
@@ -133,7 +179,7 @@ KPI_FINDING_SCHEMA = {
         "defect_id": {"type": "string"},
         "severity": {"type": "string", "enum": ["blocker", "minor"]},
         "guideline_clause": {"type": "string"},
-        "pillar": {"type": "string", "enum": ["G-0", "G-1", "G-2", "G-3", "G-4", "G-5", "G-6", "EXEC"]},
+        "pillar": {"type": "string"},
         "file_path": {"type": "string"},
         "quoted_excerpt": {"type": "string"},
         "repro_command_or_error": {"type": "string"},
@@ -169,7 +215,7 @@ KPI_AUDIT_SCHEMA = {
         "execution_verified": {"type": "boolean"},
         "hallucination_count": {"type": "integer", "minimum": 0},
         "nexus_kb_leak_count": {"type": "integer", "minimum": 0},
-        "golden_word_count": {"type": "integer", "minimum": 0},
+        "prose_word_count": {"type": "integer", "minimum": 0},
         "passes_completed": {"type": "integer", "minimum": 5},
         "read_alouds_completed": {"type": "integer", "minimum": 3},
         "commands_executed": {"type": "array", "items": {"type": "string"}, "minItems": 1},
@@ -184,7 +230,7 @@ KPI_AUDIT_SCHEMA = {
         "execution_verified",
         "hallucination_count",
         "nexus_kb_leak_count",
-        "golden_word_count",
+        "prose_word_count",
         "passes_completed",
         "read_alouds_completed",
         "commands_executed",
@@ -195,17 +241,40 @@ KPI_AUDIT_SCHEMA = {
 
 audit_rows = []
 all_findings = []
-pillar_stats = {
-    p: {"count": 0, "blockers": 0, "minors": 0, "tasks": set(), "clauses": set(), "fixes": []}
-    for p in ("G-0", "G-1", "G-2", "G-3", "G-4", "G-5", "G-6", "EXEC")
-}
+pillar_labels = {}
+pillar_stats = {}
+guidelines_cache = {}
 
 for idx, target in enumerate(audit_targets, 1):
+    pname = target["profile"]
     tid = target["task_id"]
     akey = target["audit_key"]
-    phase(f"Clean-Slate KPI Audit ({idx}/{len(audit_targets)}): {tid} [{target['source_kind']}]")
+    guidelines_rel = target["guidelines_rel"]
+    linter_rel = target["linter_rel"]
 
-    # Stage a strictly neutral, stripped copy with zero prior workflow metadata
+    if guidelines_rel not in guidelines_cache:
+        g_text = await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, guidelines_rel)))
+        guidelines_cache[guidelines_rel] = {
+            "sha": hashlib.sha256(g_text.encode("utf-8")).hexdigest()[:12],
+            "pillars": parse_guideline_pillars(g_text),
+        }
+
+    target_pillars = guidelines_cache[guidelines_rel]["pillars"]
+    for pk, plabel in target_pillars.items():
+        composite_key = f"{pname}:{pk}"
+        if composite_key not in pillar_labels:
+            pillar_labels[composite_key] = f"[{pname}] {plabel}"
+            pillar_stats[composite_key] = {
+                "count": 0,
+                "blockers": 0,
+                "minors": 0,
+                "tasks": set(),
+                "clauses": set(),
+                "fixes": [],
+            }
+
+    phase(f"Clean-Slate KPI Audit ({idx}/{len(audit_targets)}): {pname}/{tid} [{target['source_kind']}]")
+
     neutral_cand_rel = f"cleanroom_audit/kpi_batch/{akey}/candidate"
     neutral_scratch_rel = f"cleanroom_audit/kpi_batch/{akey}/scratch"
     neutral_cand_abs = os.path.abspath(os.path.join(ws_root, neutral_cand_rel))
@@ -220,7 +289,13 @@ for idx, target in enumerate(audit_targets, 1):
             Overwrite=True,
         )
 
-    # Spawn a brand-new, zero-history blind clean-slate auditor instance for this output
+    lint_step = (
+        f"1. Run `python3 {linter_rel} {neutral_cand_rel}` via `run_command` and record exact pass/error count.\n"
+        if linter_rel
+        else "1. Run automated JSON/syntax checks on all deliverable files.\n"
+    )
+    valid_pillar_ids = sorted(target_pillars.keys())
+
     res = await agent(
         (
             f"Clean-Slate Blind Technical & KPI Audit.\n"
@@ -229,14 +304,15 @@ for idx, target in enumerate(audit_targets, 1):
             f"Do NOT modify `{neutral_cand_rel}/`, `{guidelines_rel}`, or `{target['task_rel']}`.\n"
             f"Use ONLY `{neutral_scratch_rel}/` for temporary scripts.\n"
             f"MANDATORY CHECKS via `run_command`:\n"
-            f"1. Run `python3 scripts/lint_csat_deliverable.py {neutral_cand_rel}` (if `rubric.json` or `grounding.json` exists) and record exact pass/error count.\n"
+            f"{lint_step}"
             f"2. Compile and run all `.py` files and executable code blocks from scratch inside `{neutral_scratch_rel}/`.\n"
-            f"3. Count Golden Solution prose words (excluding code blocks, Verification Block, JSON, and Check tables) via a small Python command.\n"
+            f"3. Count primary prose words in `deliverable.md` (excluding code blocks, JSON blocks, and tables) via Python.\n"
             f"4. Complete all 5 structured audit passes + 3 read-aloud rounds.\n"
-            f"5. Score compliance (0–100), classify every verified defect as `blocker` or `minor` mapped to its exact `G-X.Y` clause and pillar (`G-0`..`G-6` or `EXEC`), and return exact KPI metrics."
+            f"5. Score compliance (0–100), classify every verified defect as `blocker` or `minor` mapped to its exact "
+            f"`G-X.Y` clause and pillar ID from {json.dumps(valid_pillar_ids)}, and return exact KPI metrics."
         ),
         schema=KPI_AUDIT_SCHEMA,
-        role=f"Clean-Slate KPI Auditor ({tid})",
+        role=f"Clean-Slate KPI Auditor ({pname}:{tid})",
         type_name="zdp-kpi-auditor",
         workspace="inherit",
         model=review_model,
@@ -246,21 +322,35 @@ for idx, target in enumerate(audit_targets, 1):
     minors = [f for f in res["findings"] if f["severity"] == "minor"]
 
     for f in res["findings"]:
-        pil = f["pillar"]
-        if pil in pillar_stats:
-            pillar_stats[pil]["count"] += 1
-            if f["severity"] == "blocker":
-                pillar_stats[pil]["blockers"] += 1
-            else:
-                pillar_stats[pil]["minors"] += 1
-            pillar_stats[pil]["tasks"].add(tid)
-            pillar_stats[pil]["clauses"].add(f["guideline_clause"])
-            if len(pillar_stats[pil]["fixes"]) < 3:
-                pillar_stats[pil]["fixes"].append(f["required_fix"])
-        all_findings.append({"task_id": tid, "source_kind": target["source_kind"], **f})
+        raw_pil = f["pillar"]
+        if raw_pil not in target_pillars:
+            m_cl = re.match(r"^(G-\d+)\.", f.get("guideline_clause", ""))
+            raw_pil = m_cl.group(1) if (m_cl and m_cl.group(1) in target_pillars) else "EXEC"
+        comp_key = f"{pname}:{raw_pil}"
+        if comp_key not in pillar_stats:
+            pillar_labels[comp_key] = f"[{pname}] {raw_pil}"
+            pillar_stats[comp_key] = {
+                "count": 0,
+                "blockers": 0,
+                "minors": 0,
+                "tasks": set(),
+                "clauses": set(),
+                "fixes": [],
+            }
+        pillar_stats[comp_key]["count"] += 1
+        if f["severity"] == "blocker":
+            pillar_stats[comp_key]["blockers"] += 1
+        else:
+            pillar_stats[comp_key]["minors"] += 1
+        pillar_stats[comp_key]["tasks"].add(tid)
+        pillar_stats[comp_key]["clauses"].add(f["guideline_clause"])
+        if len(pillar_stats[comp_key]["fixes"]) < 3:
+            pillar_stats[comp_key]["fixes"].append(f["required_fix"])
+        all_findings.append({"profile": pname, "task_id": tid, "source_kind": target["source_kind"], **f})
 
     audit_rows.append(
         {
+            "profile": pname,
             "task_id": tid,
             "source_kind": target["source_kind"],
             "decision_tier": res["decision_tier"],
@@ -272,16 +362,15 @@ for idx, target in enumerate(audit_targets, 1):
             "minor_count": len(minors),
             "hallucination_count": res["hallucination_count"],
             "nexus_kb_leak_count": res["nexus_kb_leak_count"],
-            "golden_word_count": res["golden_word_count"],
+            "prose_word_count": res["prose_word_count"],
             "top_gap_summary": res["top_gap_summary"],
         }
     )
     log(
-        f"[{tid}] KPI Audit: score={res['compliance_score']}/100, tier={res['decision_tier']}, "
+        f"[{pname}/{tid}] KPI Audit: score={res['compliance_score']}/100, tier={res['decision_tier']}, "
         f"blockers={len(blockers)}, minors={len(minors)}, lint={res['linter_passed']}"
     )
 
-# Compute aggregate portfolio KPIs
 total = len(audit_rows)
 zero_defect_cnt = sum(1 for r in audit_rows if r["blocker_count"] == 0 and r["minor_count"] == 0)
 uncond_cnt = sum(1 for r in audit_rows if r["decision_tier"] == "UNCONDITIONAL_APPROVAL")
@@ -298,23 +387,11 @@ def pct(num, den):
     return f"{(100.0 * num / den):.1f}%" if den else "N/A"
 
 
-PILLAR_NAMES = {
-    "G-0": "G-0 Precedence & Deliverable Structure",
-    "G-1": "G-1 Hardware, Backend & Scope (v6+, torch_tpu)",
-    "G-2": "G-2 Golden Solution & Verification Record",
-    "G-3": "G-3 Grounding JSON & Primary URIs",
-    "G-4": "G-4 Rubric Schema, Atomicity & Non-Redundancy",
-    "G-5": "G-5 Verification Checks (1–3) & Auto QC Lint",
-    "G-6": "G-6 Technical & Prompt Rigor",
-    "EXEC": "EXEC Autonomous Execution Invariant",
-}
-
 md = [
     "# Clean-Slate Multi-Output KPI Audit & Gap Analysis Report",
     "",
     f"- **Generated (UTC):** `{datetime.datetime.now(datetime.timezone.utc).isoformat()}`",
-    f"- **Guidelines Audited Against:** `{guidelines_rel}` (`sha256:{guidelines_sha[:12]}`)",
-    f"- **Source Scope:** `{source_mode}`",
+    f"- **Profile Scope:** `{profile_arg}` | **Source Scope:** `{source_mode}`",
     f"- **Outputs Audited:** `{total}` (each in a fresh, blind clean-slate Antigravity subagent)",
     "",
     "## Table 1 — Executive Portfolio KPIs",
@@ -324,47 +401,46 @@ md = [
     f"| Outputs Audited | `{total}` | — |",
     f"| Zero-Defect Rate (0 blockers, 0 minors) | **{pct(zero_defect_cnt, total)}** (`{zero_defect_cnt}/{total}`) | 100.0% |",
     f"| Unconditional Approval Rate | **{pct(uncond_cnt, total)}** (`{uncond_cnt}/{total}`) | 100.0% |",
-    f"| Automated QC Linter Pass Rate (`G-5.4`) | **{pct(lint_pass_cnt, total)}** (`{lint_pass_cnt}/{total}`) | 100.0% |",
+    f"| Automated QC Linter Pass Rate | **{pct(lint_pass_cnt, total)}** (`{lint_pass_cnt}/{total}`) | 100.0% |",
     f"| Autonomous Execution Verification Rate | **{pct(exec_pass_cnt, total)}** (`{exec_pass_cnt}/{total}`) | 100.0% |",
     f"| Mean Guideline Compliance Score | **{avg_score} / 100** | 100.0 |",
     f"| Total Blocker Defects | `{tot_blockers}` | 0 |",
     f"| Total Minor Defects | `{tot_minors}` | 0 |",
     f"| Hallucination Incidents | `{tot_halluc}` | 0 |",
-    f"| Nexus KB Path Leaks (`G-2.10`) | `{tot_kb_leaks}` | 0 |",
+    f"| Nexus KB Path Leaks | `{tot_kb_leaks}` | 0 |",
     "",
     "## Table 2 — Per-Task Audit Scorecard",
     "",
-    "| Task ID | Source | Decision Tier | Score | Lint | Exec | Blockers | Minors | Halluc. | KB Leaks | Prose Words | Top Gap |",
-    "| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+    "| Profile | Task ID | Source | Decision Tier | Score | Lint | Exec | Blockers | Minors | Halluc. | KB Leaks | Prose Words | Top Gap |",
+    "| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
 ]
 
 for r in audit_rows:
     lint_cell = "PASS" if r["linter_passed"] else f"FAIL({r['linter_error_count']})"
     md.append(
-        f"| `{r['task_id']}` | `{r['source_kind']}` | **{r['decision_tier']}** | {r['compliance_score']}/100 | "
-        f"{lint_cell} | "
-        f"{'YES' if r['execution_verified'] else 'NO'} | {r['blocker_count']} | {r['minor_count']} | "
-        f"{r['hallucination_count']} | {r['nexus_kb_leak_count']} | {r['golden_word_count']} | "
-        f"{r['top_gap_summary'].replace('|', '/')} |"
+        f"| `{r['profile']}` | `{r['task_id']}` | `{r['source_kind']}` | **{r['decision_tier']}** | "
+        f"{r['compliance_score']}/100 | {lint_cell} | {'YES' if r['execution_verified'] else 'NO'} | "
+        f"{r['blocker_count']} | {r['minor_count']} | {r['hallucination_count']} | "
+        f"{r['nexus_kb_leak_count']} | {r['prose_word_count']} | {r['top_gap_summary'].replace('|', '/')} |"
     )
 
 md.extend(
     [
         "",
-        "## Table 3 — Gap Analysis by Guideline Pillar (`G-0` through `G-6`)",
+        "## Table 3 — Dynamic Gap Analysis by Guideline Section (Auto-Parsed per Profile)",
         "",
-        "| Guideline Pillar | Total Findings | Blockers | Minors | Affected Tasks | Violated Clauses | Priority Systemic Fix |",
+        "| Profile & Guideline Section | Total Findings | Blockers | Minors | Affected Tasks | Violated Clauses | Priority Systemic Fix |",
         "| :--- | :---: | :---: | :---: | :--- | :--- | :--- |",
     ]
 )
 
-for pil in ("G-0", "G-1", "G-2", "G-3", "G-4", "G-5", "G-6", "EXEC"):
-    st = pillar_stats[pil]
+for comp_key in sorted(pillar_stats.keys()):
+    st = pillar_stats[comp_key]
     tasks_str = ", ".join(sorted(st["tasks"])) or "—"
     clauses_str = ", ".join(sorted(st["clauses"])) or "—"
     fix_str = "; ".join(st["fixes"]).replace("|", "/") if st["fixes"] else "None — 100% compliant"
     md.append(
-        f"| {PILLAR_NAMES[pil]} | {st['count']} | {st['blockers']} | {st['minors']} | "
+        f"| {pillar_labels[comp_key]} | {st['count']} | {st['blockers']} | {st['minors']} | "
         f"{tasks_str} | {clauses_str} | {fix_str} |"
     )
 
@@ -373,24 +449,24 @@ md.extend(
         "",
         "## Table 4 — Complete Verified Defect Register",
         "",
-        "| Task ID | Defect ID | Severity | Clause | File | Verbatim Excerpt | Required Fix |",
-        "| :--- | :--- | :---: | :--- | :--- | :--- | :--- |",
+        "| Profile | Task ID | Defect ID | Severity | Clause | File | Verbatim Excerpt | Required Fix |",
+        "| :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- |",
     ]
 )
 
 for f in all_findings:
     md.append(
-        f"| `{f['task_id']}` | `{f['defect_id']}` | **{f['severity'].upper()}** | `{f['guideline_clause']}` | "
-        f"`{f['file_path']}` | `{f['quoted_excerpt'].replace('|', '/')[:100]}` | "
+        f"| `{f['profile']}` | `{f['task_id']}` | `{f['defect_id']}` | **{f['severity'].upper()}** | "
+        f"`{f['guideline_clause']}` | `{f['file_path']}` | `{f['quoted_excerpt'].replace('|', '/')[:100]}` | "
         f"{f['required_fix'].replace('|', '/')} |"
     )
 
 if not all_findings:
-    md.append("| — | — | — | — | — | Zero defects found across all audited outputs | — |")
+    md.append("| — | — | — | — | — | — | Zero defects found across all audited outputs | — |")
 
 report_payload = {
     "generated_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    "guidelines_sha256": guidelines_sha,
+    "profile_scope": profile_arg,
     "source_mode": source_mode,
     "portfolio_kpis": {
         "outputs_audited": total,

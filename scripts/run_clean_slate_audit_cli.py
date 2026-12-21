@@ -109,37 +109,82 @@ PILLAR_NAMES = {
 }
 
 
+def parse_guideline_pillars(guidelines_text: str) -> dict[str, str]:
+    import re
+
+    pillars: dict[str, str] = {}
+    for m in re.finditer(r"^##\s+(\d+)\.\s+(.+?)\s*$", guidelines_text, flags=re.MULTILINE):
+        pillars[f"G-{m.group(1)}"] = f"G-{m.group(1)} {m.group(2).strip()}"
+    pillars["EXEC"] = "EXEC Autonomous Execution Invariant"
+    return pillars
+
+
 def discover_audit_targets(
     repo_root: Path,
     source_mode: str = "final_delivery",
     task_ids: set[str] | None = None,
+    profile: str = "all",
 ) -> list[dict[str, Any]]:
     targets: list[dict[str, Any]] = []
-    if source_mode in ("final_delivery", "all"):
-        runs_dir = repo_root / "runs"
-        if runs_dir.is_dir():
-            for child in sorted(runs_dir.iterdir()):
+    spaces: list[dict[str, Any]] = []
+    profiles_dir = repo_root / "profiles"
+    if profiles_dir.is_dir():
+        for pdir in sorted(profiles_dir.iterdir()):
+            if not pdir.is_dir() or pdir.name.startswith((".", "_")):
+                continue
+            if profile.lower() != "all" and pdir.name != profile:
+                continue
+            gpath = pdir / "GUIDELINES.md"
+            if gpath.is_file():
+                spaces.append(
+                    {
+                        "profile": pdir.name,
+                        "guidelines_path": gpath,
+                        "tasks_dir": pdir / "tasks",
+                        "runs_dir": repo_root / "runs" / pdir.name,
+                        "linter_path": pdir / "lint.py" if (pdir / "lint.py").is_file() else None,
+                    }
+                )
+    if profile.lower() in ("all", "default", "root") and (repo_root / "inputs" / "GUIDELINES.md").is_file():
+        spaces.append(
+            {
+                "profile": "default",
+                "guidelines_path": repo_root / "inputs" / "GUIDELINES.md",
+                "tasks_dir": repo_root / "tasks",
+                "runs_dir": repo_root / "runs",
+                "linter_path": repo_root / "scripts" / "lint_csat_deliverable.py",
+            }
+        )
+
+    prof_names = {s["profile"] for s in spaces}
+    for sp in spaces:
+        pname = sp["profile"]
+        if source_mode in ("final_delivery", "all") and sp["runs_dir"].is_dir():
+            for child in sorted(sp["runs_dir"].iterdir()):
                 if not child.is_dir() or child.name.startswith((".", "_")):
+                    continue
+                if pname == "default" and child.name in prof_names:
                     continue
                 if task_ids is not None and child.name not in task_ids:
                     continue
                 deliv = child / "final_delivery" / "deliverable"
                 if deliv.is_dir() and any(not p.name.startswith(".") for p in deliv.iterdir()):
-                    task_md = repo_root / "tasks" / child.name / "TASK.md"
+                    task_md = sp["tasks_dir"] / child.name / "TASK.md"
                     if not task_md.is_file():
                         task_md = repo_root / "inputs" / "TASK.md"
                     targets.append(
                         {
+                            "profile": pname,
                             "task_id": child.name,
                             "source_kind": "final_delivery",
                             "candidate_dir": deliv,
                             "task_md": task_md,
+                            "guidelines_path": sp["guidelines_path"],
+                            "linter_path": sp["linter_path"],
                         }
                     )
-    if source_mode in ("external", "all"):
-        tasks_dir = repo_root / "tasks"
-        if tasks_dir.is_dir():
-            for child in sorted(tasks_dir.iterdir()):
+        if source_mode in ("external", "all") and sp["tasks_dir"].is_dir():
+            for child in sorted(sp["tasks_dir"].iterdir()):
                 if not child.is_dir() or child.name.startswith((".", "_")):
                     continue
                 if task_ids is not None and child.name not in task_ids:
@@ -153,10 +198,13 @@ def discover_audit_targets(
                 ):
                     targets.append(
                         {
+                            "profile": pname,
                             "task_id": child.name,
                             "source_kind": "external_submission",
                             "candidate_dir": ext_dir,
                             "task_md": task_md,
+                            "guidelines_path": sp["guidelines_path"],
+                            "linter_path": sp["linter_path"],
                         }
                     )
     return targets

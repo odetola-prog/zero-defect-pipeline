@@ -1,23 +1,22 @@
-# Antigravity Dynamic Workflow: External-Author Review Mode ("Be the Reviewer")
+# Antigravity Dynamic Workflow: External-Author Review Mode ("Be the Reviewer") — Multi-Profile
 #
-# Use this when YOU are reviewing deliverables written by an external author (not authoring them).
-# Drop the external author's files inside `tasks/<TASK_ID>/EXTERNAL_SUBMISSION/` alongside `TASK.md`.
+# Use this when YOU are reviewing deliverables written by external authors across ANY profile:
+#   - `csat-review`   (reviewing external authors' CSAT prompts, code repros & stumping)
+#   - `golden-rubric` (reviewing external authors' Version 2.0 Golden Solutions / Grounding / Rubrics)
+#   - `orchestrator`  (reviewing external authors' Harbor / Orchestrator eval tasks)
+#   - `csat-authoring` (or `all` to auto-discover every EXTERNAL_SUBMISSION/ across all profiles)
 #
 # Launch inside Antigravity App:
-#   /run-workflow Run workflows/external_review_workflow.py
+#   /run-workflow Run 2
+#   /run-workflow Run 2 csat-review
+#   /run-workflow Run 2 golden-rubric CSAT051
 #
-# Optional runtime arguments via args:
-#   task_ids           (default: "all" — reviews every task in tasks/ that has files in EXTERNAL_SUBMISSION/, or pass "CSAT051,CSAT052")
-#   guidelines_path    (default: "inputs/GUIDELINES.md")
-#   extra_instructions (default: "" — optional inline reviewer focus points)
+# Optional args:
+#   profile            (default: "all" — scans every profile + legacy tasks/, or pass exact profile name)
+#   task_ids           (default: "all" — or comma-separated e.g. "CSAT051,CSAT052")
+#   extra_instructions (default: "")
 #   refresh_context    (default: false)
 #   review_model       (default: "inherit")
-#
-# Outputs per task:
-#   runs/<TASK_ID>/external_review/REVIEW_PACKET_FOR_AUTHOR.md   (ready to send to external author)
-#   runs/<TASK_ID>/external_review/review_decision.json
-# Combined batch table:
-#   runs/_external_review_summary.md
 
 import datetime
 import hashlib
@@ -26,16 +25,15 @@ import os
 import re
 import shutil
 
-phase("Initialize External Review Mode & Refresh Canonical Context")
+phase("Initialize Multi-Profile External Review Mode & Refresh Context")
 
 ws_root = os.path.abspath(args.get("workspace_root", os.getcwd()))
-guidelines_rel = args.get("guidelines_path", "inputs/GUIDELINES.md")
+profile_arg = str(args.get("profile", "all") or "all").strip()
 task_ids_arg = str(args.get("task_ids", "all") or "all").strip()
 inline_extra = str(args.get("extra_instructions", "") or "").strip()
 force_refresh = str(args.get("refresh_context", False)).lower() in ("true", "1", "yes")
 review_model = args.get("review_model", "inherit")
 
-guidelines_abs = os.path.abspath(os.path.join(ws_root, guidelines_rel))
 global_extra_abs = os.path.abspath(os.path.join(ws_root, "inputs", "EXTRA_INSTRUCTIONS.md"))
 
 
@@ -62,10 +60,17 @@ def normalize_ws(text):
     return " ".join(text.split())
 
 
-guidelines_text = await call_tool("read_file", Path=guidelines_abs)
-guidelines_sha = hashlib.sha256(guidelines_text.encode("utf-8")).hexdigest()
-valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
-valid_clauses.add("EXECUTION_INVARIANT")
+def list_submission_files(ext_dir_abs):
+    if not os.path.isdir(ext_dir_abs):
+        return []
+    files = []
+    for root, _, names in os.walk(ext_dir_abs):
+        for nm in sorted(names):
+            if nm.startswith("."):
+                continue
+            files.append(os.path.relpath(os.path.join(root, nm), ext_dir_abs))
+    return sorted(files)
+
 
 global_extra_text = ""
 if os.path.isfile(global_extra_abs):
@@ -76,37 +81,62 @@ safe_remove_file(os.path.join(ws_root, ".zdp_hook_audit.jsonl"))
 if force_refresh:
     log("Manual context refresh triggered: cleared ephemeral cleanroom staging and hook logs.")
 
-
-def list_submission_files(ext_dir_abs):
-    if not os.path.isdir(ext_dir_abs):
-        return []
-    files = []
-    for root, _, names in os.walk(ext_dir_abs):
-        for nm in sorted(names):
-            if nm.startswith("."):
-                continue
-            full = os.path.join(root, nm)
-            files.append(os.path.relpath(full, ext_dir_abs))
-    return sorted(files)
-
-
-tasks_root = os.path.join(ws_root, "tasks")
+requested_tasks = None if task_ids_arg.lower() == "all" else {t.strip() for t in task_ids_arg.split(",") if t.strip()}
 review_queue = []
-requested = None if task_ids_arg.lower() == "all" else [t.strip() for t in task_ids_arg.split(",") if t.strip()]
 
-if os.path.isdir(tasks_root):
-    candidates = requested if requested is not None else sorted(os.listdir(tasks_root))
-    for tid in candidates:
+# Discover profile spaces to scan
+profile_spaces = []
+profiles_dir = os.path.join(ws_root, "profiles")
+if os.path.isdir(profiles_dir):
+    for pname in sorted(os.listdir(profiles_dir)):
+        if pname.startswith((".", "_")):
+            continue
+        if profile_arg.lower() != "all" and pname != profile_arg:
+            continue
+        g_rel = f"profiles/{pname}/GUIDELINES.md"
+        if os.path.isfile(os.path.join(ws_root, g_rel)):
+            linter_rel = f"profiles/{pname}/lint.py"
+            profile_spaces.append(
+                {
+                    "profile": pname,
+                    "guidelines_rel": g_rel,
+                    "profile_extra_rel": f"profiles/{pname}/EXTRA_INSTRUCTIONS.md",
+                    "tasks_root_rel": f"profiles/{pname}/tasks",
+                    "runs_prefix": f"runs/{pname}",
+                    "linter_rel": linter_rel if os.path.isfile(os.path.join(ws_root, linter_rel)) else "",
+                }
+            )
+
+if profile_arg.lower() in ("all", "default", "root") and os.path.isdir(os.path.join(ws_root, "tasks")):
+    profile_spaces.append(
+        {
+            "profile": "default",
+            "guidelines_rel": "inputs/GUIDELINES.md",
+            "profile_extra_rel": "",
+            "tasks_root_rel": "tasks",
+            "runs_prefix": "runs",
+            "linter_rel": "scripts/lint_csat_deliverable.py",
+        }
+    )
+
+for sp in profile_spaces:
+    troot = os.path.join(ws_root, sp["tasks_root_rel"])
+    if not os.path.isdir(troot):
+        continue
+    for tid in sorted(os.listdir(troot)):
         if tid.startswith((".", "_")):
             continue
-        t_rel = f"tasks/{tid}/TASK.md"
-        ext_rel = f"tasks/{tid}/EXTERNAL_SUBMISSION"
+        if requested_tasks is not None and tid not in requested_tasks:
+            continue
+        t_rel = f"{sp['tasks_root_rel']}/{tid}/TASK.md"
+        ext_rel = f"{sp['tasks_root_rel']}/{tid}/EXTERNAL_SUBMISSION"
         ext_abs = os.path.join(ws_root, ext_rel)
         sub_files = list_submission_files(ext_abs)
         if os.path.isfile(os.path.join(ws_root, t_rel)) and sub_files:
-            e_rel = f"tasks/{tid}/EXTRA_INSTRUCTIONS.md"
+            e_rel = f"{sp['tasks_root_rel']}/{tid}/EXTRA_INSTRUCTIONS.md"
             review_queue.append(
                 {
+                    **sp,
                     "task_id": tid,
                     "task_rel": t_rel,
                     "ext_rel": ext_rel,
@@ -115,10 +145,9 @@ if os.path.isdir(tasks_root):
                     "extra_rel": e_rel if os.path.isfile(os.path.join(ws_root, e_rel)) else "",
                 }
             )
-        elif requested is not None:
-            log(f"SKIP '{tid}': requires both `{t_rel}` and at least one file inside `{ext_rel}/`.")
 
-log(f"Queued {len(review_queue)} external submission(s) for review: {[x['task_id'] for x in review_queue]}")
+queued_labels = [x["profile"] + "/" + x["task_id"] for x in review_queue]
+log(f"Queued {len(review_queue)} external submission(s): {queued_labels}")
 
 DEFECT_ITEM_SCHEMA = {
     "type": "object",
@@ -210,7 +239,7 @@ EXTERNAL_DECISION_SCHEMA = {
 }
 
 
-def filter_verified_defects(raw_defects, submission_root):
+def filter_verified_defects(raw_defects, submission_root, valid_clauses):
     valid = []
     discarded = []
     for d in raw_defects:
@@ -245,66 +274,79 @@ def filter_verified_defects(raw_defects, submission_root):
 review_summaries = []
 
 for item in review_queue:
+    pname = item["profile"]
     tid = item["task_id"]
+    guidelines_rel = item["guidelines_rel"]
+    linter_rel = item["linter_rel"]
+    runs_prefix = item["runs_prefix"]
     t_rel = item["task_rel"]
     ext_rel = item["ext_rel"]
     ext_abs = item["ext_abs"]
     sub_files = item["sub_files"]
+
+    guidelines_text = await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, guidelines_rel)))
+    valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
+    valid_clauses.add("EXECUTION_INVARIANT")
+
+    prof_extra = ""
+    if item["profile_extra_rel"] and os.path.isfile(os.path.join(ws_root, item["profile_extra_rel"])):
+        prof_extra = extract_active_markdown(
+            await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, item["profile_extra_rel"])))
+        )
     task_extra = ""
     if item["extra_rel"]:
         task_extra = extract_active_markdown(
             await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, item["extra_rel"])))
         )
+    extra_notes = "\n\n".join(x for x in (global_extra_text, prof_extra, task_extra, inline_extra) if x) or "None."
+    lint_cmd = f"Run `python3 {linter_rel} {ext_rel}` via `run_command` and " if linter_rel else ""
 
-    extra_notes = "\n\n".join(x for x in (global_extra_text, task_extra, inline_extra) if x) or "None."
-
-    # Stage 1: Line-level Peer Audit
-    phase(f"[{tid}] External Review 1/4: Peer Line-Level & Execution Audit")
+    # Stage 1: Peer Audit
+    phase(f"[{pname}/{tid}] External Review 1/4: Peer Line-Level & Execution Audit")
     peer_res = await agent(
         (
-            f"External Review Mode — Task `{tid}`.\n"
+            f"External Review Mode — Profile `{pname}` | Task `{tid}`.\n"
             f"Audit the external author's submission inside `{ext_rel}/` (files: {json.dumps(sub_files)}) "
             f"against `{guidelines_rel}` and `{t_rel}`.\n"
             f"Additional review focus:\n{extra_notes}\n\n"
             f"NEVER edit `{ext_rel}/`, `{guidelines_rel}`, or `{t_rel}`.\n"
-            f"Use scratch directory `runs/{tid}/external_review/scratch_peer/` for all test harnesses.\n"
-            f"Run `python3 scripts/lint_csat_deliverable.py {ext_rel}` (if `rubric.json` or `grounding.json` exists) "
-            f"and execute all code/scripts via `run_command`. Complete 5 passes + 3 read-alouds.\n"
+            f"Use scratch directory `{runs_prefix}/{tid}/external_review/scratch_peer/` for all test harnesses.\n"
+            f"{lint_cmd}execute all code/scripts via `run_command`. Complete 5 passes + 3 read-alouds.\n"
             f"Report ONLY objective defects grounded in exact `G-X.Y` clauses (or `EXECUTION_INVARIANT`) with verbatim quotes."
         ),
         schema=STAGE_AUDIT_SCHEMA,
-        role=f"{tid} Ext Peer Audit",
+        role=f"{pname}:{tid} Ext Peer Audit",
         type_name="zdp-peer-reviewer",
         workspace="inherit",
         model=review_model,
     )
 
-    # Stage 2: Adversarial Chief Judge Red-Team Audit
-    phase(f"[{tid}] External Review 2/4: Chief Judge Adversarial Red-Team")
+    # Stage 2: Chief Judge Red-Team Audit
+    phase(f"[{pname}/{tid}] External Review 2/4: Chief Judge Adversarial Red-Team")
     judge_res = await agent(
         (
-            f"External Review Mode — Task `{tid}`.\n"
+            f"External Review Mode — Profile `{pname}` | Task `{tid}`.\n"
             f"Red-team the external author's submission inside `{ext_rel}/` (files: {json.dumps(sub_files)}) "
             f"against `{guidelines_rel}` and `{t_rel}`.\n"
             f"Additional review focus:\n{extra_notes}\n\n"
             f"NEVER edit `{ext_rel}/`, `{guidelines_rel}`, or `{t_rel}`.\n"
-            f"Use scratch directory `runs/{tid}/external_review/scratch_judge/` to run stress tests, edge cases, "
-            f"and `python3 scripts/lint_csat_deliverable.py {ext_rel}` (when applicable).\n"
+            f"Use scratch directory `{runs_prefix}/{tid}/external_review/scratch_judge/` to run stress tests, edge cases, "
+            f"and `{linter_rel}` (if configured).\n"
             f"Complete 5 passes + 3 read-alouds. Zero false negatives, zero fabricated nitpicks."
         ),
         schema=STAGE_AUDIT_SCHEMA,
-        role=f"{tid} Ext Chief Judge",
+        role=f"{pname}:{tid} Ext Chief Judge",
         type_name="zdp-chief-judge",
         workspace="inherit",
         model=review_model,
     )
 
     # Stage 3: Blind Clean-Room Audit
-    phase(f"[{tid}] External Review 3/4: Blind Clean-Room Audit")
-    blind_cand_rel = f"cleanroom_audit/ext_review/{tid}/candidate"
-    blind_scratch_rel = f"cleanroom_audit/ext_review/{tid}/scratch"
+    phase(f"[{pname}/{tid}] External Review 3/4: Blind Clean-Room Audit")
+    blind_cand_rel = f"cleanroom_audit/ext_review/{pname}_{tid}/candidate"
+    blind_scratch_rel = f"cleanroom_audit/ext_review/{pname}_{tid}/scratch"
     blind_cand_abs = os.path.abspath(os.path.join(ws_root, blind_cand_rel))
-    safe_clear_dir(os.path.join(ws_root, "cleanroom_audit", "ext_review", tid))
+    safe_clear_dir(os.path.join(ws_root, "cleanroom_audit", "ext_review", f"{pname}_{tid}"))
     for fname in sub_files:
         src_abs = os.path.join(ext_abs, fname)
         body = await call_tool("read_file", Path=src_abs)
@@ -315,22 +357,22 @@ for item in review_queue:
             Overwrite=True,
         )
 
+    blind_lint_cmd = f"run `python3 {linter_rel} {blind_cand_rel}` and " if linter_rel else ""
     litmus_res = await agent(
         (
             f"Independently audit `{blind_cand_rel}/` against `{guidelines_rel}` and `{t_rel}`.\n"
             f"Additional review focus:\n{extra_notes}\n\n"
             f"Do not modify `{blind_cand_rel}/`, `{guidelines_rel}`, or `{t_rel}`.\n"
-            f"Execute all code/scripts and `python3 scripts/lint_csat_deliverable.py {blind_cand_rel}` (if applicable) "
-            f"inside `{blind_scratch_rel}/` via `run_command`, completing 5 passes + 3 read-alouds."
+            f"Inside `{blind_scratch_rel}/` via `run_command`, {blind_lint_cmd}execute all code/scripts from scratch, "
+            f"completing 5 passes + 3 read-alouds."
         ),
         schema=STAGE_AUDIT_SCHEMA,
-        role=f"{tid} Ext Clean-Room Audit",
+        role=f"{pname}:{tid} Ext Clean-Room",
         type_name="zdp-litmus-auditor",
         workspace="inherit",
         model=review_model,
     )
 
-    # Apply Anti-False-Positive Filter across all 3 independent audits
     raw_combined = []
     for src_name, stage_res in (("peer", peer_res), ("chief_judge", judge_res), ("clean_room", litmus_res)):
         for d in stage_res.get("defects", []):
@@ -338,70 +380,59 @@ for item in review_queue:
             d_copy["_source_stage"] = src_name
             raw_combined.append(d_copy)
 
-    verified_defs, discarded_fps = filter_verified_defects(raw_combined, ext_abs)
+    verified_defs, discarded_fps = filter_verified_defects(raw_combined, ext_abs, valid_clauses)
 
-    # Stage 4: Synthesize Foolproof Review Packet for the External Author
-    phase(f"[{tid}] External Review 4/4: Synthesize Author Revision Packet")
-    packet_rel = f"runs/{tid}/external_review/REVIEW_PACKET_FOR_AUTHOR.md"
+    # Stage 4: Synthesize Foolproof Review Packet
+    phase(f"[{pname}/{tid}] External Review 4/4: Synthesize Author Revision Packet")
+    packet_rel = f"{runs_prefix}/{tid}/external_review/REVIEW_PACKET_FOR_AUTHOR.md"
+    synth_lint = f"`python3 {linter_rel} {ext_rel}` and " if linter_rel else ""
     synth_res = await agent(
         (
-            f"Synthesize the final External Author Review Packet for Task `{tid}`.\n"
+            f"Synthesize the final External Author Review Packet for `{pname}/{tid}`.\n"
             f"Read `{guidelines_rel}`, `{t_rel}`, and `{ext_rel}/` (DO NOT edit them).\n"
             f"Verified findings from 3 independent audits (after Anti-FP filtering):\n"
             f"{json.dumps(verified_defs, indent=2)}\n\n"
-            f"Discarded ungrounded/false-positive items (do NOT include as defects to author):\n"
+            f"Discarded ungrounded/false-positive items (do NOT send to author):\n"
             f"{json.dumps(discarded_fps, indent=2)}\n\n"
-            f"1. Independently run `python3 scripts/lint_csat_deliverable.py {ext_rel}` (if `rubric.json` or "
-            f"`grounding.json` exists) and `python3 -m py_compile` on any `.py` files via `run_command` to confirm exact current status.\n"
-            f"2. Deduplicate overlapping findings into clean **Blockers** (`major` / fatal) vs. **Minor Revisions** (`minor`).\n"
-            f"3. Issue the exact decision tier:\n"
-            f"   - `UNCONDITIONAL_APPROVAL`: 0 blockers, 0 minor defects, linter & execution clean.\n"
-            f"   - `CONDITIONAL_APPROVAL`: 0 blockers, 1–2 tiny polish items fixable without full re-review.\n"
-            f"   - `MINOR_REVISION_REQUESTED`: 0 fatal blockers, minor defects needing targeted revision + spot check.\n"
-            f"   - `SEND_BACK_BLOCKERS`: >=1 major/fatal blocker requiring full rework + re-review.\n"
-            f"4. Write a crystal-clear, copy-pasteable review message for the external author at `{packet_rel}` containing:\n"
-            f"   - Decision Banner & Executive Summary\n"
-            f"   - Blockers (Must Fix Before Re-Submission) with exact `G-X.Y` clause, verbatim quote, repro/lint error, and required fix\n"
-            f"   - Minor Revisions / Conditional Approval Requirements\n"
-            f"   - What Passed Well (strengths verified)\n"
-            f"   - Author Resubmission Checklist"
+            f"1. Independently run {synth_lint}`python3 -m py_compile` on any `.py` files via `run_command`.\n"
+            f"2. Deduplicate overlapping findings into **Blockers** (`major`) vs. **Minor Revisions** (`minor`).\n"
+            f"3. Issue exact decision: `UNCONDITIONAL_APPROVAL` | `CONDITIONAL_APPROVAL` | "
+            f"`MINOR_REVISION_REQUESTED` | `SEND_BACK_BLOCKERS`.\n"
+            f"4. Write the copy-pasteable author message to `{packet_rel}` with Decision Banner, Blockers (with "
+            f"`G-X.Y`, verbatim quote, repro/lint error, exact fix), Minor/Conditional items, Verified Strengths, "
+            f"and Resubmission Checklist."
         ),
         schema=EXTERNAL_DECISION_SCHEMA,
-        role=f"{tid} External Review Packet",
+        role=f"{pname}:{tid} External Review Packet",
         type_name="zdp-external-reviewer",
         workspace="inherit",
         model=review_model,
     )
 
+    synth_res["profile"] = pname
     decision_json_abs = os.path.abspath(
-        os.path.join(ws_root, f"runs/{tid}/external_review/review_decision.json")
+        os.path.join(ws_root, f"{runs_prefix}/{tid}/external_review/review_decision.json")
     )
-    await call_tool(
-        "write_file",
-        Path=decision_json_abs,
-        Content=json.dumps(synth_res, indent=2) + "\n",
-        Overwrite=True,
-    )
+    await call_tool("write_file", Path=decision_json_abs, Content=json.dumps(synth_res, indent=2) + "\n", Overwrite=True)
     review_summaries.append(synth_res)
     log(
-        f"[{tid}] EXTERNAL REVIEW DECISION: {synth_res['decision']} "
+        f"[{pname}/{tid}] DECISION: {synth_res['decision']} "
         f"(blockers={synth_res['blocker_count']}, minors={synth_res['minor_count']}) -> {packet_rel}"
     )
 
-# Combined multi-task summary table
 sum_lines = [
     "# External-Author Review Batch Summary",
     "",
     f"- **Generated (UTC):** `{datetime.datetime.now(datetime.timezone.utc).isoformat()}`",
-    f"- **Guidelines SHA-256:** `{guidelines_sha[:12]}`",
+    f"- **Profile Scope:** `{profile_arg}`",
     f"- **Submissions Reviewed:** `{len(review_summaries)}`",
     "",
-    "| Task ID | Decision | Blockers | Minor Items | Lint Pass | Exec Verified | Author Review Packet |",
-    "| :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
+    "| Profile | Task ID | Decision | Blockers | Minor Items | Lint Pass | Exec Verified | Author Review Packet |",
+    "| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
 ]
 for s in review_summaries:
     sum_lines.append(
-        f"| `{s['task_id']}` | **{s['decision']}** | {s['blocker_count']} | {s['minor_count']} | "
+        f"| `{s['profile']}` | `{s['task_id']}` | **{s['decision']}** | {s['blocker_count']} | {s['minor_count']} | "
         f"{'PASS' if s['linter_passed'] else 'FAIL'} | {'YES' if s['execution_verified'] else 'NO'} | "
         f"`{s['review_packet_path']}` |"
     )
@@ -409,8 +440,8 @@ for s in review_summaries:
 if not review_summaries:
     sum_lines.append("")
     sum_lines.append(
-        "> No external submissions were found. Drop external author files inside "
-        "`tasks/<TASK_ID>/EXTERNAL_SUBMISSION/` alongside `tasks/<TASK_ID>/TASK.md`, then re-run."
+        "> No external submissions found. Drop external author files inside "
+        "`profiles/<profile>/tasks/<TASK_ID>/EXTERNAL_SUBMISSION/` alongside `TASK.md`, then re-run."
     )
 
 await call_tool(

@@ -15,15 +15,22 @@ A deterministic, 9-stage hierarchical multi-agent verification harness built dir
 
 ---
 
-## Five Antigravity App Workflows (`workflows/`)
+## Four Built-In Profiles (`profiles/`) & `Run 1`–`Run 8` Shortcuts
 
-| Job | Command in Antigravity App Chat | Input Folder / File | Key Output |
-| :--- | :--- | :--- | :--- |
-| **1. Author & Verify (1 or many tasks)** | `/run-workflow Run workflows/zero_defect_workflow.py` | `tasks/<ID>/TASK.md` (+ optional `EXTRA_INSTRUCTIONS.md`) | `runs/<ID>/final_delivery/deliverable/` + `runs/_batch_summary.md` |
-| **2. Be the Reviewer (external authors)** | `/run-workflow Run workflows/external_review_workflow.py` | `tasks/<ID>/EXTERNAL_SUBMISSION/` + `TASK.md` | `runs/<ID>/external_review/REVIEW_PACKET_FOR_AUTHOR.md` (4 decision tiers) |
-| **3. Triage Human Feedback (agree/disagree)** | `/run-workflow Run workflows/human_feedback_workflow.py` | `tasks/<ID>/HUMAN_FEEDBACK.md` | `runs/<ID>/feedback_resolution/REVIEWER_RESPONSE.md` + updated deliverable |
-| **4. Clean-Slate Multi-Output KPI Audit** | `/run-workflow Run workflows/clean_slate_kpi_audit.py` | Generated `runs/*/final_delivery/` or `EXTERNAL_SUBMISSION/` | `runs/_kpi_audit/KPI_REPORT.md` (4 KPI & gap tables) |
-| **5. Flush Tasks/Outputs & Refresh Context** | `/run-workflow Run workflows/manage_workspace_workflow.py` | Pass `action="list\|new\|flush_outputs\|flush_task\|flush_state\|refresh\|reset_all"` | Clean workspace + `state/context_manifest.json` |
+| Profile | Workstream | Guidelines & Automated QC Linter |
+| :--- | :--- | :--- |
+| **`csat-authoring`** | Hard CSAT prompt authoring & stumping verification (all 4 P0 categories + v2.0 v6+/torch_tpu) | `profiles/csat-authoring/GUIDELINES.md` + `lint.py` |
+| **`csat-review`** | Peer & Lead Review of external authors' CSAT prompts (runs code, verifies stumping, sends revision packets) | `profiles/csat-review/GUIDELINES.md` + `lint.py` |
+| **`golden-rubric`** | Version 2.0 Golden Solutions, Verification Blocks, `grounding.json`, `rubric.json`, Checks 1–3 (`CSAT051` pre-loaded) | `profiles/golden-rubric/GUIDELINES.md` + `lint.py` |
+| **`orchestrator`** | Harbor Eval Suites: WS1 Troubleshooting Handoff, Pyrite Roofline v2.0, WS6 Quantization, Flag Optimization | `profiles/orchestrator/GUIDELINES.md` + `lint.py` |
+
+| Code | Job | Command in Antigravity App Chat | Key Output |
+| :---: | :--- | :--- | :--- |
+| **`Run 1`** | **Author & Verify (1 or many tasks)** | `/run-workflow Run 1 <profile>` | `runs/<profile>/<ID>/final_delivery/deliverable/` + `_batch_summary.md` |
+| **`Run 2`** | **Be the Reviewer (external authors)** | `/run-workflow Run 2 <profile>` | `runs/<profile>/<ID>/external_review/REVIEW_PACKET_FOR_AUTHOR.md` (4 tiers) |
+| **`Run 3`** | **Triage Human Feedback (agree/disagree)** | `/run-workflow Run 3 <profile>` | `runs/<profile>/<ID>/feedback_resolution/REVIEWER_RESPONSE.md` + updated deliverable |
+| **`Run 4`** | **Clean-Slate Multi-Output KPI Audit** | `/run-workflow Run 4 <profile>` | `runs/_kpi_audit/KPI_REPORT.md` (4 dynamic KPI & gap tables) |
+| **`Run 5`–`8`** | **List, Refresh Context, Flush, New Task** | `Run 5` / `Run 6` / `Run 7 <profile> <ID>` / `Run 8 <profile> <ID>` | Managed workspace + `state/context_manifest.json` |
 
 ---
 

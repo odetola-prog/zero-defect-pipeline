@@ -1,18 +1,23 @@
-# Antigravity Dynamic Workflow: 9-Stage Zero-Defect Adversarial Pipeline (Single & Multi-Task)
+# Antigravity Dynamic Workflow: 9-Stage Zero-Defect Adversarial Pipeline (Multi-Profile & Multi-Task)
 #
-# Launch directly inside Google Antigravity App or CLI (zero API key, zero SDK):
-#   /run-workflow Run workflows/zero_defect_workflow.py
+# Launch inside Antigravity App:
+#   /run-workflow Run 1                          (default profile: golden-rubric)
+#   /run-workflow Run 1 csat-authoring           (CSAT Prompt Authoring profile)
+#   /run-workflow Run 1 orchestrator             (Orchestrator / Harbor Eval profile)
+#   /run-workflow Run 1 golden-rubric CSAT051    (specific profile + specific task)
 #
 # Optional runtime arguments via args:
-#   task_ids           (default: "" — auto-runs all tasks in tasks/<ID>/TASK.md, or pass "CSAT051,CSAT052", or falls back to inputs/TASK.md)
-#   guidelines_path    (default: "inputs/GUIDELINES.md")
-#   task_path          (default: "" — explicit single-task override, e.g. "inputs/TASK.md")
-#   extra_instructions (default: "" — optional inline extra instructions/revisions for this run)
-#   refresh_context    (default: false — force clearing stale cleanroom/logs/postmortems & re-hashing inputs)
-#   clear_postmortems  (default: false — reset learned postmortem lessons without wiping scorecards)
+#   profile            (default: "golden-rubric" if profiles/ exists, else legacy root;
+#                       supports "csat-authoring", "csat-review", "golden-rubric", "orchestrator", or custom)
+#   task_ids           (default: "" — auto-runs all tasks in profile's tasks/, or comma-separated e.g. "CSAT051,CSAT052")
+#   guidelines_path    (optional explicit override; defaults to profiles/<profile>/GUIDELINES.md)
+#   task_path          (optional explicit single-task override)
+#   extra_instructions (optional inline extra instructions/revisions for this run)
+#   refresh_context    (default: false — force clearing stale cleanroom/logs/postmortems)
+#   clear_postmortems  (default: false)
 #   max_revisions      (default: 6)
-#   workspace_mode     (default: "inherit" — shares gitignored runs/ deliverables while isolating each tier in a fresh subagent + dedicated scratch dir)
-#   review_model       (default: "inherit" — uses your active Antigravity conversation model)
+#   workspace_mode     (default: "inherit")
+#   review_model       (default: "inherit")
 
 import datetime
 import hashlib
@@ -21,10 +26,11 @@ import os
 import re
 import shutil
 
-phase("Initialize Pipeline, Auto Context Refresh & Task Queue")
+phase("Initialize Profile, Auto Context Refresh & Task Queue")
 
 ws_root = os.path.abspath(args.get("workspace_root", os.getcwd()))
-guidelines_rel = args.get("guidelines_path", "inputs/GUIDELINES.md")
+explicit_profile = str(args.get("profile", "") or "").strip()
+explicit_guidelines = str(args.get("guidelines_path", "") or "").strip()
 explicit_task_rel = str(args.get("task_path", "") or "").strip()
 task_ids_arg = str(args.get("task_ids", "") or "").strip()
 inline_extra = str(args.get("extra_instructions", "") or "").strip()
@@ -35,10 +41,35 @@ review_workspace_mode = args.get("workspace_mode", "inherit")
 review_model = args.get("review_model", "inherit")
 default_run_label = args.get("run_id", "workflow-run")
 
+# Resolve profile workspace (supports profiles/<name>/ or legacy root)
+active_profile = explicit_profile
+if not active_profile and not explicit_guidelines and not explicit_task_rel:
+    if os.path.isfile(os.path.join(ws_root, "profiles", "golden-rubric", "GUIDELINES.md")):
+        active_profile = "golden-rubric"
+
+if active_profile and os.path.isdir(os.path.join(ws_root, "profiles", active_profile)):
+    guidelines_rel = explicit_guidelines or f"profiles/{active_profile}/GUIDELINES.md"
+    profile_extra_rel = f"profiles/{active_profile}/EXTRA_INSTRUCTIONS.md"
+    tasks_root_rel = f"profiles/{active_profile}/tasks"
+    runs_prefix = f"runs/{active_profile}"
+    linter_rel = f"profiles/{active_profile}/lint.py"
+    if not os.path.isfile(os.path.join(ws_root, linter_rel)):
+        linter_rel = ""
+    scorecards_path = os.path.abspath(os.path.join(ws_root, "state", f"workflow_scorecards_{active_profile}.json"))
+    postmortems_path = os.path.abspath(os.path.join(ws_root, "state", f"workflow_postmortems_{active_profile}.json"))
+else:
+    active_profile = "default"
+    guidelines_rel = explicit_guidelines or "inputs/GUIDELINES.md"
+    profile_extra_rel = ""
+    tasks_root_rel = "tasks"
+    runs_prefix = "runs"
+    linter_rel = "scripts/lint_csat_deliverable.py"
+    scorecards_path = os.path.abspath(os.path.join(ws_root, "state", "workflow_scorecards.json"))
+    postmortems_path = os.path.abspath(os.path.join(ws_root, "state", "workflow_postmortems.json"))
+
 guidelines_abs = os.path.abspath(os.path.join(ws_root, guidelines_rel))
 global_extra_abs = os.path.abspath(os.path.join(ws_root, "inputs", "EXTRA_INSTRUCTIONS.md"))
-scorecards_path = os.path.abspath(os.path.join(ws_root, "state", "workflow_scorecards.json"))
-postmortems_path = os.path.abspath(os.path.join(ws_root, "state", "workflow_postmortems.json"))
+profile_extra_abs = os.path.abspath(os.path.join(ws_root, profile_extra_rel)) if profile_extra_rel else ""
 manifest_path = os.path.abspath(os.path.join(ws_root, "state", "context_manifest.json"))
 
 
@@ -76,7 +107,7 @@ def safe_remove_file(abs_file):
             pass
 
 
-# Always read canonical guidelines & global extra instructions fresh from disk
+# Always read canonical guidelines & extra instructions fresh from disk
 guidelines_text = await call_tool("read_file", Path=guidelines_abs)
 guidelines_sha = sha256_text(guidelines_text)
 valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
@@ -85,12 +116,16 @@ valid_clauses.add("EXECUTION_INVARIANT")
 global_extra_text = ""
 if os.path.isfile(global_extra_abs):
     global_extra_text = extract_active_markdown(await call_tool("read_file", Path=global_extra_abs))
+profile_extra_text = ""
+if profile_extra_abs and os.path.isfile(profile_extra_abs):
+    profile_extra_text = extract_active_markdown(await call_tool("read_file", Path=profile_extra_abs))
 
-# Automatic context-refresh detection: triggers automatically if GUIDELINES.md changed
+# Automatic per-profile context-refresh detection
 prev_manifest = load_json_or_default(manifest_path, {})
-guidelines_changed = bool(
-    prev_manifest.get("guidelines_sha256") and prev_manifest.get("guidelines_sha256") != guidelines_sha
-)
+prev_prof_sha = ((prev_manifest.get("profiles") or {}).get(active_profile) or {}).get("guidelines_sha256", "")
+if not prev_prof_sha and active_profile == "default":
+    prev_prof_sha = prev_manifest.get("guidelines_sha256", "")
+guidelines_changed = bool(prev_prof_sha and prev_prof_sha != guidelines_sha)
 
 scorecards = load_json_or_default(scorecards_path, {})
 postmortems = load_json_or_default(postmortems_path, {})
@@ -100,40 +135,33 @@ if force_refresh or guidelines_changed or clear_postmortems_arg:
     if force_refresh:
         reason_bits.append("manual refresh_context=true")
     if guidelines_changed:
-        reason_bits.append("GUIDELINES.md SHA-256 changed on disk")
+        reason_bits.append(f"{guidelines_rel} SHA-256 changed on disk")
     if clear_postmortems_arg:
         reason_bits.append("clear_postmortems=true")
-    log(f"CONTEXT REFRESH TRIGGERED ({', '.join(reason_bits)}): clearing ephemeral cleanroom staging, hook logs, and stale post-mortem cache.")
+    log(f"[{active_profile}] CONTEXT REFRESH TRIGGERED ({', '.join(reason_bits)}): clearing cleanroom staging, hook logs, and stale post-mortems.")
     safe_clear_dir(os.path.join(ws_root, "cleanroom_audit"))
     safe_remove_file(os.path.join(ws_root, ".zdp_hook_audit.jsonl"))
     postmortems = {}
 else:
-    # Always clear stale hook logs & cleanroom staging at the start of every run
     safe_clear_dir(os.path.join(ws_root, "cleanroom_audit"))
     safe_remove_file(os.path.join(ws_root, ".zdp_hook_audit.jsonl"))
 
-# Discover task queue: explicit task_path -> explicit task_ids -> tasks/*/TASK.md -> fallback inputs/TASK.md
+# Discover task queue
 task_queue = []
-tasks_root = os.path.join(ws_root, "tasks")
+tasks_root_abs = os.path.join(ws_root, tasks_root_rel)
 
 if explicit_task_rel:
-    task_queue.append(
-        {
-            "task_id": default_run_label,
-            "task_rel": explicit_task_rel,
-            "extra_rel": "",
-        }
-    )
+    task_queue.append({"task_id": default_run_label, "task_rel": explicit_task_rel, "extra_rel": ""})
 elif task_ids_arg and task_ids_arg.lower() != "all":
     for raw_id in task_ids_arg.split(","):
         tid = raw_id.strip()
         if not tid:
             continue
-        t_rel = f"tasks/{tid}/TASK.md"
+        t_rel = f"{tasks_root_rel}/{tid}/TASK.md"
         if not os.path.isfile(os.path.join(ws_root, t_rel)):
-            log(f"WARNING: Requested task '{tid}' not found at {t_rel}; skipping.")
+            log(f"[{active_profile}] WARNING: Requested task '{tid}' not found at {t_rel}; skipping.")
             continue
-        e_rel = f"tasks/{tid}/EXTRA_INSTRUCTIONS.md"
+        e_rel = f"{tasks_root_rel}/{tid}/EXTRA_INSTRUCTIONS.md"
         task_queue.append(
             {
                 "task_id": tid,
@@ -141,13 +169,13 @@ elif task_ids_arg and task_ids_arg.lower() != "all":
                 "extra_rel": e_rel if os.path.isfile(os.path.join(ws_root, e_rel)) else "",
             }
         )
-elif os.path.isdir(tasks_root):
-    for entry in sorted(os.listdir(tasks_root)):
+elif os.path.isdir(tasks_root_abs):
+    for entry in sorted(os.listdir(tasks_root_abs)):
         if entry.startswith((".", "_")):
             continue
-        t_rel = f"tasks/{entry}/TASK.md"
+        t_rel = f"{tasks_root_rel}/{entry}/TASK.md"
         if os.path.isfile(os.path.join(ws_root, t_rel)):
-            e_rel = f"tasks/{entry}/EXTRA_INSTRUCTIONS.md"
+            e_rel = f"{tasks_root_rel}/{entry}/EXTRA_INSTRUCTIONS.md"
             task_queue.append(
                 {
                     "task_id": entry,
@@ -156,14 +184,15 @@ elif os.path.isdir(tasks_root):
                 }
             )
 
-if not task_queue:
+if not task_queue and active_profile in ("default", "golden-rubric"):
     fallback_rel = "inputs/TASK.md"
     if os.path.isfile(os.path.join(ws_root, fallback_rel)):
         task_queue.append({"task_id": default_run_label, "task_rel": fallback_rel, "extra_rel": ""})
 
 log(
-    f"Loaded canonical guidelines ({len(valid_clauses)} clauses, sha={guidelines_sha[:12]}) "
-    f"and queued {len(task_queue)} task(s): {[t['task_id'] for t in task_queue]}"
+    f"Profile='{active_profile}' | Guidelines='{guidelines_rel}' ({len(valid_clauses)} clauses, "
+    f"sha={guidelines_sha[:12]}) | Linter='{linter_rel or 'none'}' | Queued {len(task_queue)} task(s): "
+    f"{[t['task_id'] for t in task_queue]}"
 )
 
 REVIEW_TIERS = [
@@ -318,10 +347,12 @@ def format_lessons(role_name):
     return "\n".join(f"- [{x['clause']}] {x['check']}" for x in lessons)
 
 
-def build_extra_instructions_block(global_extra, task_extra, inline_text):
+def build_extra_instructions_block(global_extra, prof_extra, task_extra, inline_text):
     sections = []
     if global_extra:
         sections.append(f"### Global Extra Instructions (`inputs/EXTRA_INSTRUCTIONS.md`)\n{global_extra}")
+    if prof_extra:
+        sections.append(f"### Profile Extra Instructions (`{profile_extra_rel}`)\n{prof_extra}")
     if task_extra:
         sections.append(f"### Task-Specific Extra Instructions\n{task_extra}")
     if inline_text:
@@ -330,9 +361,18 @@ def build_extra_instructions_block(global_extra, task_extra, inline_text):
         return "None."
     return (
         "\n\n".join(sections)
-        + "\n\n(Hierarchy rule: Honor extra instructions where compatible; if any extra instruction "
-        "directly conflicts with a mandatory `G-X.Y` rule in `GUIDELINES.md`, flag the conflict "
-        "explicitly rather than violating `GUIDELINES.md`.)"
+        + f"\n\n(Hierarchy rule: Honor extra instructions where compatible; if any extra instruction "
+        f"directly conflicts with a mandatory `G-X.Y` rule in `{guidelines_rel}`, flag the conflict "
+        f"explicitly rather than violating `{guidelines_rel}`.)"
+    )
+
+
+def linter_instruction_for(target_dir_rel):
+    if not linter_rel:
+        return ""
+    return (
+        f"You MUST run the profile automated QC linter `python3 {linter_rel} {target_dir_rel}` via "
+        f"`run_command` and achieve exit code 0 (`\"passed\": true`).\n"
     )
 
 
@@ -343,9 +383,8 @@ for task_item in task_queue:
     task_id = task_item["task_id"]
     task_rel = task_item["task_rel"]
     extra_rel = task_item["extra_rel"]
-    run_label = task_id
 
-    # Auto context refresh per task: re-read task & extra instructions fresh from disk
+    # Auto context refresh per task
     guidelines_text = await call_tool("read_file", Path=guidelines_abs)
     valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
     valid_clauses.add("EXECUTION_INVARIANT")
@@ -358,16 +397,19 @@ for task_item in task_queue:
         )
     if os.path.isfile(global_extra_abs):
         global_extra_text = extract_active_markdown(await call_tool("read_file", Path=global_extra_abs))
+    if profile_extra_abs and os.path.isfile(profile_extra_abs):
+        profile_extra_text = extract_active_markdown(await call_tool("read_file", Path=profile_extra_abs))
 
-    extra_block = build_extra_instructions_block(global_extra_text, task_extra_text, inline_extra)
+    extra_block = build_extra_instructions_block(
+        global_extra_text, profile_extra_text, task_extra_text, inline_extra
+    )
     task_manifest_snapshot[task_id] = {
         "task_rel": task_rel,
         "task_sha256": sha256_text(task_text),
         "extra_sha256": sha256_text(task_extra_text),
     }
 
-    # Clear cleanroom staging before starting this task so zero cross-task contamination occurs
-    safe_clear_dir(os.path.join(ws_root, "cleanroom_audit"))
+    safe_clear_dir(os.path.join(ws_root, "cleanroom_audit", active_profile, task_id))
 
     active_defects = []
     regression_commands = []
@@ -379,29 +421,28 @@ for task_item in task_queue:
     escalation_reason = ""
 
     for rev in range(1, max_revisions + 1):
-        # Auto disk re-read on every revision so mid-run extra instruction edits take effect immediately
         if extra_rel and os.path.isfile(os.path.join(ws_root, extra_rel)):
             task_extra_text = extract_active_markdown(
                 await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, extra_rel)))
             )
-            extra_block = build_extra_instructions_block(global_extra_text, task_extra_text, inline_extra)
+            extra_block = build_extra_instructions_block(
+                global_extra_text, profile_extra_text, task_extra_text, inline_extra
+            )
 
-        deliverable_rel = f"runs/{run_label}/revisions/rev_{rev:03d}/deliverable"
+        deliverable_rel = f"{runs_prefix}/{task_id}/revisions/rev_{rev:03d}/deliverable"
         deliverable_abs = os.path.abspath(os.path.join(ws_root, deliverable_rel))
 
         # --- STAGE 1: AUTHOR ---
-        phase(f"[{task_id}] Revision {rev} — Stage 1: Author (Phase A + Phase B)")
+        phase(f"[{active_profile}/{task_id}] Revision {rev} — Stage 1: Author (Phase A + Phase B)")
         author_prompt = (
-            f"Task ID: `{task_id}` | Revision {rev}.\n"
+            f"Profile: `{active_profile}` | Task ID: `{task_id}` | Revision {rev}.\n"
             f"Read `{guidelines_rel}` and `{task_rel}` completely fresh from disk.\n"
             f"Additional instructions / revisions to apply:\n{extra_block}\n\n"
             f"Write the 100% self-contained deliverable inside `{deliverable_rel}/`.\n"
             f"Execute Phase A (5 drafting passes + 3 read-alouds) AND Phase B (5 hostile self-review "
             f"passes + 3 read-alouds), autonomously running EVERY code block, script, and test via "
             f"`run_command`.\n"
-            f"Whenever `rubric.json` or `grounding.json` is part of the deliverable, you MUST also run "
-            f"`python3 scripts/lint_csat_deliverable.py {deliverable_rel}` via `run_command` and achieve "
-            f"exit code 0 (`\"passed\": true`).\n"
+            f"{linter_instruction_for(deliverable_rel)}"
             f"Active calibration checklist from prior misses:\n{format_lessons('author')}\n"
             f"Accumulated regression commands that MUST still pass: {json.dumps(regression_commands)}\n"
             f"Defects to resolve (empty on rev 1): {json.dumps(active_defects, indent=2)}\n"
@@ -410,19 +451,19 @@ for task_item in task_queue:
         author_res = await agent(
             author_prompt,
             schema=AUTHOR_SCHEMA,
-            role=f"{task_id} Rev {rev} Author",
+            role=f"{active_profile}:{task_id} Rev {rev} Author",
             type_name="zdp-author",
             workspace="inherit",
             model=review_model,
         )
         log(
-            f"[{task_id}] Author rev {rev} submitted {len(author_res['deliverable_files'])} file(s), "
+            f"[{active_profile}/{task_id}] Author rev {rev} submitted {len(author_res['deliverable_files'])} file(s), "
             f"executed {len(author_res['commands_executed'])} command(s), "
             f"clean={author_res['all_code_verified_clean']}"
         )
 
         if not author_res["all_code_verified_clean"] or not author_res["commands_executed"]:
-            log(f"[{task_id}] EXECUTION GATE FAILED on Author rev {rev}: unverified or zero commands run.")
+            log(f"[{active_profile}/{task_id}] EXECUTION GATE FAILED on Author rev {rev}.")
             active_defects = [
                 {
                     "defect_id": f"DEF-R{rev:02d}-T01-001",
@@ -433,8 +474,8 @@ for task_item in task_queue:
                     "line_range": "N/A",
                     "quoted_excerpt": "Author submitted without clean verified execution",
                     "repro_command_or_error": "all_code_verified_clean=False or empty commands_executed",
-                    "expected_behavior": "All code executed cleanly with exit code 0",
-                    "required_fix": "Execute all deliverable code and tests via run_command and resolve failures.",
+                    "expected_behavior": "All code and profile linter executed cleanly with exit code 0",
+                    "required_fix": "Execute all deliverable code, tests, and profile linter via run_command and resolve failures.",
                 }
             ]
             continue
@@ -443,7 +484,6 @@ for task_item in task_queue:
             if cmd not in regression_commands:
                 regression_commands.append(cmd)
 
-        # Anti-oscillation fingerprint over deliverable files
         fp_hash = hashlib.sha256()
         for fname in sorted(author_res["deliverable_files"]):
             fpath = os.path.join(deliverable_abs, fname)
@@ -453,7 +493,7 @@ for task_item in task_queue:
         candidate_fp = fp_hash.hexdigest()
         if candidate_fp in seen_fingerprints:
             escalation_reason = f"Oscillation detected at rev {rev}: deliverable repeated a previously rejected state."
-            log(f"[{task_id}] {escalation_reason}")
+            log(f"[{active_profile}/{task_id}] {escalation_reason}")
             break
         seen_fingerprints.add(candidate_fp)
 
@@ -462,21 +502,18 @@ for task_item in task_queue:
         rejected_in_rev = False
 
         for tier_name, tier_num, agent_type in REVIEW_TIERS:
-            phase(f"[{task_id}] Revision {rev} — Tier {tier_num}: {tier_name}")
-            tier_scratch_rel = f"runs/{run_label}/revisions/rev_{rev:03d}/sandboxes/{tier_name}/scratch"
+            phase(f"[{active_profile}/{task_id}] Revision {rev} — Tier {tier_num}: {tier_name}")
+            tier_scratch_rel = f"{runs_prefix}/{task_id}/revisions/rev_{rev:03d}/sandboxes/{tier_name}/scratch"
             reviewer_prompt = (
-                f"Task ID: `{task_id}`.\n"
+                f"Profile: `{active_profile}` | Task ID: `{task_id}`.\n"
                 f"You are reviewing `{deliverable_rel}/` (absolute path: `{deliverable_abs}`) "
                 f"strictly against `{guidelines_rel}` and `{task_rel}`.\n"
                 f"Additional instructions / revisions in scope:\n{extra_block}\n\n"
                 f"DO NOT modify `{deliverable_rel}/`, `{guidelines_rel}`, or `{task_rel}`.\n"
-                f"Create and use ONLY your dedicated isolated scratch directory `{tier_scratch_rel}/` "
-                f"for copying/running code and temporary verification harnesses.\n"
+                f"Create and use ONLY your dedicated isolated scratch directory `{tier_scratch_rel}/`.\n"
                 f"You MUST independently execute EVERY code block, script, and test via `run_command` "
                 f"and complete all 5 audit passes + 3 read-aloud rounds.\n"
-                f"Whenever `rubric.json` or `grounding.json` is present, you MUST also run "
-                f"`python3 scripts/lint_csat_deliverable.py {deliverable_rel}` via `run_command` "
-                f"and reject if exit code != 0.\n"
+                f"{linter_instruction_for(deliverable_rel)}"
                 f"Active calibration checklist from prior misses:\n{format_lessons(tier_name)}\n"
                 f"Approve ONLY if zero major or minor defects exist. Every defect MUST cite an exact "
                 f"clause ID from `{guidelines_rel}` (or `EXECUTION_INVARIANT`), verbatim excerpt, and "
@@ -485,18 +522,18 @@ for task_item in task_queue:
             verdict = await agent(
                 reviewer_prompt,
                 schema=REVIEWER_SCHEMA,
-                role=f"{task_id} Rev {rev} T{tier_num} {tier_name}",
+                role=f"{active_profile}:{task_id} Rev {rev} T{tier_num} {tier_name}",
                 type_name=agent_type,
                 workspace=review_workspace_mode,
                 model=review_model,
             )
             log(
-                f"[{task_id}] T{tier_num} {tier_name}: {verdict['verdict']} "
+                f"[{active_profile}/{task_id}] T{tier_num} {tier_name}: {verdict['verdict']} "
                 f"({len(verdict['commands_executed'])} cmds, {len(verdict['defects'])} defects)"
             )
 
             if not verdict["commands_executed"]:
-                log(f"[{task_id}] EXECUTION GATE VIOLATION by {tier_name}: zero commands executed.")
+                log(f"[{active_profile}/{task_id}] EXECUTION GATE VIOLATION by {tier_name}: zero commands executed.")
                 rejected_in_rev = True
                 break
 
@@ -506,7 +543,7 @@ for task_item in task_queue:
                     c = ensure_card(tier_name)
                     c["false_positives"] += len(fps)
                     c["net_points"] = round(c["net_points"] - 1.5 * len(fps), 2)
-                    log(f"[{task_id}] Anti-FP filter discarded {len(fps)} ungrounded defect(s) from {tier_name}.")
+                    log(f"[{active_profile}/{task_id}] Anti-FP filter discarded {len(fps)} ungrounded defect(s) from {tier_name}.")
 
                 if not valid_defs:
                     approved_by.append(tier_name)
@@ -545,11 +582,11 @@ for task_item in task_queue:
             continue
 
         # --- STAGE 8: BLIND CLEAN-ROOM LITMUS AUDIT ---
-        phase(f"[{task_id}] Revision {rev} — Stage 8: Clean-Room Audit")
-        neutral_cand_rel = f"cleanroom_audit/{task_id}/candidate"
-        neutral_scratch_rel = f"cleanroom_audit/{task_id}/scratch"
+        phase(f"[{active_profile}/{task_id}] Revision {rev} — Stage 8: Clean-Room Audit")
+        neutral_cand_rel = f"cleanroom_audit/{active_profile}/{task_id}/candidate"
+        neutral_scratch_rel = f"cleanroom_audit/{active_profile}/{task_id}/scratch"
         neutral_cand_abs = os.path.abspath(os.path.join(ws_root, neutral_cand_rel))
-        safe_clear_dir(os.path.join(ws_root, "cleanroom_audit", task_id))
+        safe_clear_dir(os.path.join(ws_root, "cleanroom_audit", active_profile, task_id))
         for fname in sorted(author_res["deliverable_files"]):
             src_abs = os.path.abspath(os.path.join(deliverable_abs, fname))
             if os.path.isfile(src_abs):
@@ -570,21 +607,20 @@ for task_item in task_queue:
             f"Autonomously execute EVERY setup step, code block, script, and test from scratch via "
             f"`run_command` inside a clean `{neutral_scratch_rel}/` directory, and execute 5 structured "
             f"audit passes + 3 read-aloud rounds.\n"
-            f"Whenever `rubric.json` or `grounding.json` is present, also run "
-            f"`python3 scripts/lint_csat_deliverable.py {neutral_cand_rel}` via `run_command`.\n"
+            f"{linter_instruction_for(neutral_cand_rel)}"
             f"Approve ONLY if zero verifiable major or minor defects exist. Reject if ANY verifiable "
             f"defect exists with exact clause citation, verbatim quote, and repro command/error."
         )
         litmus_verdict = await agent(
             blind_prompt,
             schema=REVIEWER_SCHEMA,
-            role=f"Clean-Room Auditor ({task_id})",
+            role=f"Clean-Room Auditor ({active_profile}:{task_id})",
             type_name="zdp-litmus-auditor",
             workspace=review_workspace_mode,
             model=review_model,
         )
         log(
-            f"[{task_id}] Clean-Room Audit: {litmus_verdict['verdict']} "
+            f"[{active_profile}/{task_id}] Clean-Room Audit: {litmus_verdict['verdict']} "
             f"({len(litmus_verdict['commands_executed'])} cmds, {len(litmus_verdict['defects'])} defects)"
         )
 
@@ -621,32 +657,32 @@ for task_item in task_queue:
 
     final_delivery_rel = ""
     if final_approved:
-        phase(f"[{task_id}] Stage 9: Output Agent Packaging")
-        final_dir_rel = f"runs/{run_label}/final_delivery"
+        phase(f"[{active_profile}/{task_id}] Stage 9: Output Agent Packaging")
+        final_dir_rel = f"{runs_prefix}/{task_id}/final_delivery"
+        lint_recheck = f" and `python3 {linter_rel} {final_dir_rel}/deliverable`" if linter_rel else ""
         out_res = await agent(
             (
-                f"Package verified deliverable for `{task_id}` from `{approved_deliverable_rel}/` into "
+                f"Package verified deliverable for `{active_profile}/{task_id}` from `{approved_deliverable_rel}/` into "
                 f"`{final_dir_rel}/deliverable/` WITHOUT altering a single byte of approved code.\n"
                 f"Write `{final_dir_rel}/AUDIT_SUMMARY.md` summarizing revision {approved_rev}, "
-                f"audit trail: {json.dumps(audit_trail)}, and re-run tests (plus "
-                f"`python3 scripts/lint_csat_deliverable.py {final_dir_rel}/deliverable` if "
-                f"`rubric.json` or `grounding.json` is present) on the packaged copy."
+                f"audit trail: {json.dumps(audit_trail)}, and re-run tests{lint_recheck} on the packaged copy."
             ),
             schema=OUTPUT_SCHEMA,
-            role=f"{task_id} Output Agent",
+            role=f"{active_profile}:{task_id} Output Agent",
             type_name="zdp-output-agent",
             workspace="inherit",
             model=review_model,
         )
         final_delivery_rel = out_res["final_delivery_dir"]
-        log(f"[{task_id}] APPROVED AND DELIVERED (rev {approved_rev}): {final_delivery_rel}")
+        log(f"[{active_profile}/{task_id}] APPROVED AND DELIVERED (rev {approved_rev}): {final_delivery_rel}")
     else:
         if not escalation_reason:
             escalation_reason = f"Did not reach approval within {max_revisions} revision(s)."
-        log(f"[{task_id}] ESCALATED: {escalation_reason}")
+        log(f"[{active_profile}/{task_id}] ESCALATED: {escalation_reason}")
 
     batch_results.append(
         {
+            "profile": active_profile,
             "task_id": task_id,
             "status": "APPROVED_AND_DELIVERED" if final_approved else "ESCALATED",
             "approved_revision": approved_rev if final_approved else None,
@@ -657,53 +693,43 @@ for task_item in task_queue:
     )
 
 # Persist updated scorecards, post-mortems, context manifest, and batch summary
-await call_tool(
-    "write_file",
-    Path=scorecards_path,
-    Content=json.dumps(scorecards, indent=2) + "\n",
-    Overwrite=True,
-)
-await call_tool(
-    "write_file",
-    Path=postmortems_path,
-    Content=json.dumps(postmortems, indent=2) + "\n",
-    Overwrite=True,
-)
-await call_tool(
-    "write_file",
-    Path=manifest_path,
-    Content=json.dumps(
-        {
-            "refreshed_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "guidelines_sha256": guidelines_sha,
-            "guidelines_changed_since_last_refresh": guidelines_changed,
-            "tasks": task_manifest_snapshot,
-        },
-        indent=2,
-    )
-    + "\n",
-    Overwrite=True,
-)
+await call_tool("write_file", Path=scorecards_path, Content=json.dumps(scorecards, indent=2) + "\n", Overwrite=True)
+await call_tool("write_file", Path=postmortems_path, Content=json.dumps(postmortems, indent=2) + "\n", Overwrite=True)
+
+updated_manifest = dict(prev_manifest)
+updated_manifest["refreshed_at_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+if active_profile == "default":
+    updated_manifest["guidelines_sha256"] = guidelines_sha
+    updated_manifest["tasks"] = task_manifest_snapshot
+else:
+    prof_map = dict(updated_manifest.get("profiles") or {})
+    prof_map[active_profile] = {
+        "guidelines_sha256": guidelines_sha,
+        "tasks": task_manifest_snapshot,
+    }
+    updated_manifest["profiles"] = prof_map
+await call_tool("write_file", Path=manifest_path, Content=json.dumps(updated_manifest, indent=2) + "\n", Overwrite=True)
 
 summary_lines = [
-    "# Zero-Defect Multi-Task Batch Summary",
+    f"# Zero-Defect Multi-Task Batch Summary — `{active_profile}`",
     "",
-    f"- **Guidelines SHA-256:** `{guidelines_sha[:12]}`",
+    f"- **Profile:** `{active_profile}`",
+    f"- **Guidelines:** `{guidelines_rel}` (`sha256:{guidelines_sha[:12]}`)",
     f"- **Context Auto-Refreshed:** `{force_refresh or guidelines_changed}`",
     f"- **Tasks Processed:** `{len(batch_results)}`",
     "",
-    "| Task ID | Status | Approved Rev | Final Delivery Path | Notes |",
-    "| :--- | :--- | :---: | :--- | :--- |",
+    "| Profile | Task ID | Status | Approved Rev | Final Delivery Path | Notes |",
+    "| :--- | :--- | :--- | :---: | :--- | :--- |",
 ]
 for row in batch_results:
     rev_str = str(row["approved_revision"]) if row["approved_revision"] else "-"
     note = row["escalation_reason"] or "Passed all 9 stages"
     summary_lines.append(
-        f"| `{row['task_id']}` | **{row['status']}** | {rev_str} | `{row['final_delivery_dir'] or '-'}` | {note} |"
+        f"| `{row['profile']}` | `{row['task_id']}` | **{row['status']}** | {rev_str} | `{row['final_delivery_dir'] or '-'}` | {note} |"
     )
 
-batch_md_path = os.path.abspath(os.path.join(ws_root, "runs", "_batch_summary.md"))
-batch_json_path = os.path.abspath(os.path.join(ws_root, "runs", "_batch_summary.json"))
+batch_md_path = os.path.abspath(os.path.join(ws_root, runs_prefix, "_batch_summary.md"))
+batch_json_path = os.path.abspath(os.path.join(ws_root, runs_prefix, "_batch_summary.json"))
 await call_tool("write_file", Path=batch_md_path, Content="\n".join(summary_lines) + "\n", Overwrite=True)
 await call_tool("write_file", Path=batch_json_path, Content=json.dumps(batch_results, indent=2) + "\n", Overwrite=True)
-log(f"Batch complete. Summary written to runs/_batch_summary.md ({len(batch_results)} task(s)).")
+log(f"Batch complete -> {runs_prefix}/_batch_summary.md ({len(batch_results)} task(s)).")
