@@ -29,8 +29,8 @@ class TestPipelineE2E(unittest.TestCase):
                 ledger = asyncio.run(
                     run_pipeline(
                         repo_root=test_repo,
-                        guidelines_path=REPO_ROOT / "inputs" / "GUIDELINES.md",
-                        task_path=REPO_ROOT / "inputs" / "TASK.md",
+                        guidelines_path=REPO_ROOT / "examples" / "semver_smoke_test" / "GUIDELINES.md",
+                        task_path=REPO_ROOT / "examples" / "semver_smoke_test" / "TASK.md",
                         mode="dry-run",
                         max_revisions=6,
                         run_id="test-e2e-run-001",

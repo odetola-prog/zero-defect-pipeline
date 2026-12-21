@@ -862,16 +862,19 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional model override (omit in agy-cli mode to use your Antigravity account default).",
     )
-    parser.add_argument("--guidelines", type=Path, default=Path("inputs/GUIDELINES.md"))
-    parser.add_argument("--task", type=Path, default=Path("inputs/TASK.md"))
+    parser.add_argument("--guidelines", type=Path, default=None)
+    parser.add_argument("--task", type=Path, default=None)
     parser.add_argument("--max-revisions", type=int, default=6)
     parser.add_argument("--docker-litmus", action="store_true")
     parser.add_argument("--run-id", type=str, default=None)
     args = parser.parse_args(argv)
 
     repo_root = Path(__file__).resolve().parent.parent
-    guidelines = args.guidelines if args.guidelines.is_absolute() else (repo_root / args.guidelines)
-    task = args.task if args.task.is_absolute() else (repo_root / args.task)
+    default_dir = Path("examples/semver_smoke_test") if args.mode == "dry-run" else Path("inputs")
+    g_arg = args.guidelines or (default_dir / "GUIDELINES.md")
+    t_arg = args.task or (default_dir / "TASK.md")
+    guidelines = g_arg if g_arg.is_absolute() else (repo_root / g_arg)
+    task = t_arg if t_arg.is_absolute() else (repo_root / t_arg)
 
     result = asyncio.run(
         run_pipeline(

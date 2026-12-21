@@ -19,6 +19,8 @@ Execute every pass and read-aloud round in order and record concrete, verifiable
    - Run the bundled block extractor to inventory every runnable code block and file:
      `python3 .agents/skills/verification-protocol/scripts/extract_code_blocks.py candidate/`
      (or `deliverable/` for Author).
+   - When `rubric.json` or `grounding.json` is present, also run the automated QC linter:
+     `python3 scripts/lint_csat_deliverable.py candidate/` (or `deliverable/` for Author) and verify exit code `0`.
    - Execute EVERY script, code block, setup step, and test from scratch inside `scratch/` via `run_command`.
    - Compare actual exit codes, stdout, and stderr verbatim against every stated result and claim.
    - Record exact `tool_call_id`s in `ExecutionEvidenceLog`.

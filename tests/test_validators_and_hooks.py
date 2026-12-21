@@ -189,8 +189,8 @@ class TestValidatorsAndHooks(unittest.TestCase):
             self.assertEqual(stop_2["decision"], "stop")
 
     def test_execution_verifier_and_anti_fp_filter(self) -> None:
-        guidelines = REPO_ROOT / "inputs" / "GUIDELINES.md"
-        task = REPO_ROOT / "inputs" / "TASK.md"
+        guidelines = REPO_ROOT / "examples" / "semver_smoke_test" / "GUIDELINES.md"
+        task = REPO_ROOT / "examples" / "semver_smoke_test" / "TASK.md"
         self.assertIn("G-2.4", parse_guideline_clauses(guidelines))
 
         with tempfile.TemporaryDirectory() as tmp:
