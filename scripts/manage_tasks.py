@@ -23,7 +23,33 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-PROTECTED_PROFILE_FILES = frozenset({"GUIDELINES.md", "lint.py", "TASK_TEMPLATE.md", "EXTRA_INSTRUCTIONS.md"})
+PROTECTED_PROFILE_FILES = frozenset(
+    {"GUIDELINES.md", "lint.py", "TASK_TEMPLATE.md", "EXTRA_INSTRUCTIONS.md", "NOMINATED_REPOS.md"}
+)
+
+AI_STUDIO_TRIALS_TEMPLATE = """# AI Studio Multi-Trial Stumping Log — {task_id}
+
+Paste **2 to 10 fresh AI Studio runs** of the same prompt below (fresh session, tools OFF, grounding OFF).
+`Run 0` (`workflows/csat_scout_workflow.py`) grades EVERY trial independently:
+- If **at least 1 trial is STUMPED (or PARTIALLY_SOLVED)**, it locks in the cleanest stumped trial, writes the verified Failure Note, and proceeds automatically into all 9 review stages!
+- If **ALL pasted trials are SOLVED**, it analyzes why the model succeeded and automatically hardens the prompt / deepens the vulnerability for your next round!
+
+## Trial 1
+- **Model:** `Gemini 3.7 Flash`
+- **AI Studio Link:** ``
+- **Model Output:**
+````text
+<!-- Paste Trial 1 verbatim Model Output here -->
+````
+
+## Trial 2
+- **Model:** `Gemini 3.7 Flash`
+- **AI Studio Link:** ``
+- **Model Output:**
+````text
+<!-- Paste Trial 2 verbatim Model Output here (add ## Trial 3 .. ## Trial 10 as needed) -->
+````
+"""
 
 NEW_TASK_TEMPLATE = """# Task Specification — {task_id}
 
@@ -209,6 +235,10 @@ def create_task(
     (task_dir / "HUMAN_FEEDBACK.md").write_text(
         HUMAN_FEEDBACK_TEMPLATE.format(task_id=task_id, profile_hint=profile_hint), encoding="utf-8"
     )
+    if profile == "csat-authoring":
+        (task_dir / "AI_STUDIO_TRIALS.md").write_text(
+            AI_STUDIO_TRIALS_TEMPLATE.format(task_id=task_id), encoding="utf-8"
+        )
     return {
         "action": "new",
         "profile": profile or "root",

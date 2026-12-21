@@ -1,6 +1,6 @@
 # Zero-Defect Multi-Agent Orchestration Pipeline (Google Antigravity)
 
-> **Quick Start Cheat Sheet:** Open [`SHORTCUTS.md`](SHORTCUTS.md) for the 1-page **`Run 1` – `Run 8`** shorthand guide.
+> **Quick Start Cheat Sheet:** Open [`SHORTCUTS.md`](SHORTCUTS.md) for the 1-page **`Run 0` – `Run 8`** shorthand guide.
 
 A deterministic, 9-stage hierarchical multi-agent verification harness built directly for **Google Antigravity** (App, IDE, and CLI) — **no `GEMINI_API_KEY`, Vertex AI billing, or external SDK required.**
 
@@ -15,18 +15,19 @@ A deterministic, 9-stage hierarchical multi-agent verification harness built dir
 
 ---
 
-## Four Built-In Profiles (`profiles/`) & `Run 1`–`Run 8` Shortcuts
+## Four Built-In Profiles (`profiles/`) & `Run 0`–`Run 8` Shortcuts
 
 | Profile | Workstream | Guidelines & Automated QC Linter |
 | :--- | :--- | :--- |
-| **`csat-authoring`** | Hard CSAT prompt authoring & stumping verification (all 4 P0 categories + v2.0 v6+/torch_tpu) | `profiles/csat-authoring/GUIDELINES.md` + `lint.py` |
+| **`csat-authoring`** | Autonomous CSAT repo scouting (`Run 0`), user-nominated repos (`NOMINATED_REPOS.md`), 2–10 trial stumping & auto-hardening, and 9-stage verification | `profiles/csat-authoring/GUIDELINES.md` + `NOMINATED_REPOS.md` + `lint.py` |
 | **`csat-review`** | Peer & Lead Review of external authors' CSAT prompts (runs code, verifies stumping, sends revision packets) | `profiles/csat-review/GUIDELINES.md` + `lint.py` |
-| **`golden-rubric`** | Version 2.0 Golden Solutions, Verification Blocks, `grounding.json`, `rubric.json`, Checks 1–3 (`CSAT051` pre-loaded) | `profiles/golden-rubric/GUIDELINES.md` + `lint.py` |
+| **`golden-rubric`** | Version 2.0 Golden Solutions, Verification Blocks, `grounding.json`, `rubric.json`, pure-ASCII tracker exports (`CSAT051` pre-loaded) | `profiles/golden-rubric/GUIDELINES.md` + `lint.py` |
 | **`orchestrator`** | Harbor Eval Suites: WS1 Troubleshooting Handoff, Pyrite Roofline v2.0, WS6 Quantization, Flag Optimization | `profiles/orchestrator/GUIDELINES.md` + `lint.py` |
 
 | Code | Job | Command in Antigravity App Chat | Key Output |
 | :---: | :--- | :--- | :--- |
-| **`Run 1`** | **Author & Verify (1 or many tasks)** | `/run-workflow Run 1 <profile>` | `runs/<profile>/<ID>/final_delivery/deliverable/` + `_batch_summary.md` |
+| **`Run 0`** | **Autonomous CSAT Scout + Multi-Trial Stumping + Auto-Hardening + 9-Stage Review** | `/run-workflow Run 0 CSAT161` | `deliverables/csat-authoring/<ID>/` (`deliverable/`, `SCOUT_REPORT.md`, `STUMP_SUMMARY.md`, `AUDIT_SUMMARY.md`) |
+| **`Run 1`** | **Author & Verify (1 or many tasks)** | `/run-workflow Run 1 <profile>` | `deliverables/<profile>/<ID>/deliverable/` + `runs/<profile>/_batch_summary.md` |
 | **`Run 2`** | **Be the Reviewer (external authors)** | `/run-workflow Run 2 <profile>` | `runs/<profile>/<ID>/external_review/REVIEW_PACKET_FOR_AUTHOR.md` (4 tiers) |
 | **`Run 3`** | **Triage Human Feedback (agree/disagree)** | `/run-workflow Run 3 <profile>` | `runs/<profile>/<ID>/feedback_resolution/REVIEWER_RESPONSE.md` + updated deliverable |
 | **`Run 4`** | **Clean-Slate Multi-Output KPI Audit** | `/run-workflow Run 4 <profile>` | `runs/_kpi_audit/KPI_REPORT.md` (4 dynamic KPI & gap tables) |

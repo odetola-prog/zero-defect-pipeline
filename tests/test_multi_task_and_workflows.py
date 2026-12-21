@@ -205,15 +205,16 @@ class TestMultiTaskManagerAndKPIAudit(unittest.TestCase):
             self.assertIn("**81.0 / 100**", md)
             self.assertIn("`CSAT302`", md)
 
-    def test_shortcut_docs_and_rule_cover_all_eight_codes(self) -> None:
+    def test_shortcut_docs_and_rule_cover_all_nine_codes(self) -> None:
         shortcuts_md = (REPO_ROOT / "SHORTCUTS.md").read_text(encoding="utf-8")
         rule_md = (REPO_ROOT / ".agents" / "rules" / "shortcut-commands.md").read_text(encoding="utf-8")
         self.assertIn("trigger: always_on", rule_md)
-        for idx in range(1, 9):
+        for idx in range(0, 9):
             code = f"Run {idx}"
             self.assertIn(code, shortcuts_md, f"SHORTCUTS.md missing {code}")
             self.assertIn(code, rule_md, f"shortcut-commands.md missing {code}")
         for wf in (
+            "workflows/csat_scout_workflow.py",
             "workflows/zero_defect_workflow.py",
             "workflows/external_review_workflow.py",
             "workflows/human_feedback_workflow.py",

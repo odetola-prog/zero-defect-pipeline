@@ -35,6 +35,8 @@ def main() -> None:
         allow_stop()
     if not payload.get("fullyIdle", True):
         allow_stop()
+    if str(payload.get("agentName") or "") == "zdp-baseline-probe":
+        allow_stop()
 
     cwd = Path(payload.get("cwd") or os.getcwd()).resolve()
     log_path = Path(

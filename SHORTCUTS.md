@@ -1,4 +1,4 @@
-# Quick Shortcuts Cheat Sheet (`Run 1` – `Run 8` × 4 Profiles)
+# Quick Shortcuts Cheat Sheet (`Run 0` – `Run 8` × 4 Profiles)
 
 Keep this page pinned in the Antigravity App. Because `.agents/rules/shortcut-commands.md` is always active in this repo, Antigravity automatically understands every profile and shorthand code below.
 
@@ -8,18 +8,19 @@ Keep this page pinned in the Antigravity App. Because `.agents/rules/shortcut-co
 
 | Profile Name | What It Covers | Guidelines & Automated Linter |
 | :--- | :--- | :--- |
-| **`csat-authoring`** | Authoring hard CSAT prompts (run code, verify stumping, write Expected Results / Failure Note / pinned Source) | `profiles/csat-authoring/GUIDELINES.md` + `lint.py` |
+| **`csat-authoring`** | Full CSAT discovery (`Run 0`: nominated repos + scout + 2–10 trial stumping + auto-hardening + 9-stage review) and `Run 1` authoring | `profiles/csat-authoring/GUIDELINES.md` + `NOMINATED_REPOS.md` + `lint.py` |
 | **`csat-review`** | Peer & Lead Review of external authors' CSAT prompts (run their code, verify stumping, send Approve or Changes Requested) | `profiles/csat-review/GUIDELINES.md` + `lint.py` |
-| **`golden-rubric`** *(default)* | Version 2.0 Golden Solutions, Verification Blocks, `grounding.json`, `rubric.json`, Checks 1–3 (`CSAT051` ready!) | `profiles/golden-rubric/GUIDELINES.md` + `lint.py` |
+| **`golden-rubric`** *(default for `Run 1`)* | Version 2.0 Golden Solutions, Verification Blocks, `grounding.json`, `rubric.json`, pure-ASCII tracker exports (`CSAT051` ready!) | `profiles/golden-rubric/GUIDELINES.md` + `lint.py` |
 | **`orchestrator`** | Harbor Eval Suites: WS1 Troubleshooting Handoff, Pyrite Roofline v2.0, WS6 Quantization, Flag Optimization | `profiles/orchestrator/GUIDELINES.md` + `lint.py` |
 
 ---
 
-## Master Shorthand Table (`Run 1` – `Run 8`)
+## Master Shorthand Table (`Run 0` – `Run 8`)
 
 | Code | What It Does | Copy-Paste in Antigravity App Chat | Key Output |
 | :---: | :--- | :--- | :--- |
-| **`Run 1`** | **Author & Verify** (9-stage zero-defect pipeline, 1 or many tasks) | `/run-workflow Run 1 <profile>` | `runs/<profile>/<ID>/final_delivery/deliverable/` + `_batch_summary.md` |
+| **`Run 0`** | **Autonomous CSAT Scout + Multi-Trial Stump + Auto-Harden + 9-Stage Review** | `/run-workflow Run 0 CSAT161` | `deliverables/csat-authoring/<ID>/` (`deliverable/`, `SCOUT_REPORT.md`, `STUMP_SUMMARY.md`, `AUDIT_SUMMARY.md`) |
+| **`Run 1`** | **Author & Verify** (9-stage zero-defect pipeline, 1 or many tasks) | `/run-workflow Run 1 <profile>` | `deliverables/<profile>/<ID>/deliverable/` + `runs/<profile>/_batch_summary.md` |
 | **`Run 2`** | **Be the Reviewer** (audit external authors — 4 decision tiers, no rewriting) | `/run-workflow Run 2 <profile>` | `runs/<profile>/<ID>/external_review/REVIEW_PACKET_FOR_AUTHOR.md` |
 | **`Run 3`** | **Human Feedback Triage** (agree / partially agree / disagree + fix) | `/run-workflow Run 3 <profile>` | `runs/<profile>/<ID>/feedback_resolution/REVIEWER_RESPONSE.md` |
 | **`Run 4`** | **Clean-Slate KPI Audit** (blind strict audit + 4 dynamic KPI tables) | `/run-workflow Run 4 <profile>` | `runs/_kpi_audit/KPI_REPORT.md` |
@@ -35,9 +36,11 @@ Keep this page pinned in the Antigravity App. Because `.agents/rules/shortcut-co
 ```text
 profiles/<profile>/
   GUIDELINES.md                 # Canonical G-X.Y rules for this profile (already loaded!)
+  NOMINATED_REPOS.md            # (csat-authoring) Your nominated repos/issues inspected FIRST by Run 0
   EXTRA_INSTRUCTIONS.md         # Optional: notes/revisions for ALL tasks in this profile
   tasks/<TASK_ID>/
     TASK.md                     # Prompt / scenario / metadata
+    AI_STUDIO_TRIALS.md         # (csat-authoring) Paste 2–10 AI Studio runs here, or let Run 0 fill automatically
     EXTRA_INSTRUCTIONS.md       # Optional: extra notes/revisions for THIS task only
     EXTERNAL_SUBMISSION/        # Drop external author's files here for Run 2 (Be the Reviewer)
     HUMAN_FEEDBACK.md           # Paste human reviewer comments here for Run 3 (Agree/Disagree)
@@ -48,12 +51,33 @@ profiles/<profile>/
 
 ## Ready-to-Use Recipes by Workstream
 
-### 1. CSAT Prompt Authoring (`csat-authoring`)
-- Create new CSAT prompt task(s): `Run 8 csat-authoring CSAT201,CSAT202`
-- Paste repo bug / source context into `profiles/csat-authoring/tasks/CSAT201/TASK.md`
-- Author & verify all tasks: `/run-workflow Run 1 csat-authoring`
-- Run 1 task with fresh context + note: `/run-workflow Run 1 csat-authoring CSAT201 fresh — ensure 3-section kernel format`
-- Triage peer/lead feedback (agree/disagree): `/run-workflow Run 3 csat-authoring CSAT201`
+### 1. CSAT Prompt Authoring (`csat-authoring`) — `Run 0` (Zero-Touch) & Multi-Trial AI Studio
+- **Option A — Fully Autonomous Zero-Intervention (`Run 0`):**
+  - *(Optional)* Add your favorite repos/issues to `profiles/csat-authoring/NOMINATED_REPOS.md`, OR pass them inline!
+  - Launch completely hands-free (scouts nominated + curated repos → drafts prompt + `repro.py` → runs 3–10 isolated zero-tool probes → auto-hardens if solved → once stumped, runs all 9 reviewer layers → writes final tracked output to `deliverables/csat-authoring/CSAT161/`):
+    ```text
+    /run-workflow Run 0 CSAT161
+    ```
+  - Nominate extra repos + pick category + run 5 independent baseline trials per round:
+    ```text
+    /run-workflow Run 0 CSAT161 repos="vllm-project/tpu-inference,jax-ml/jax/issues/43085" category="Kernel optimization" runs=5
+    ```
+  - Use optional stateless Gemini REST API (`GEMINI_API_KEY` set in env) instead of built-in tool-less Antigravity probe:
+    ```text
+    /run-workflow Run 0 CSAT161 probe_mode=gemini_api runs=5
+    ```
+- **Option B — Paste 2–10 Real AI Studio Runs (`AI_STUDIO_TRIALS.md`):**
+  1. Draft prompt & `repro.py` first without auto-probing:
+     ```text
+     /run-workflow Run 0 CSAT161 manual
+     ```
+  2. Copy the raw prompt from `deliverables/csat-authoring/CSAT161/scout_draft/PROMPT_FOR_AI_STUDIO.txt`, run 2–10 fresh sessions in AI Studio (tools OFF, grounding OFF), and paste all runs under `## Trial 1` .. `## Trial 10` inside `profiles/csat-authoring/tasks/CSAT161/AI_STUDIO_TRIALS.md`.
+  3. Re-run `/run-workflow Run 0 CSAT161` (or `manual`):
+     - If **at least 1 trial stumps/partially stumps**, `Run 0` locks in the cleanest stumped trial (with your real AI Studio share URL!) and runs all 9 review stages automatically!
+     - If **ALL pasted trials solved it**, `Run 0` diagnoses why and automatically hardens the prompt / deepens the vulnerability for the next round!
+- **Option C — Run 9-stage authoring directly on an already-filled `TASK.md`:**
+  - `/run-workflow Run 1 csat-authoring CSAT161`
+- Triage peer/lead feedback (agree/disagree): `/run-workflow Run 3 csat-authoring CSAT161`
 - Clean-slate KPI audit: `/run-workflow Run 4 csat-authoring`
 
 ### 2. CSAT Prompt Reviewing (`csat-review`)
@@ -97,6 +121,7 @@ profiles/<profile>/
 ---
 
 ## Explicit Workflow Files (Fallback Reference)
+- **Run 0:** `/run-workflow Run workflows/csat_scout_workflow.py with task_id="CSAT161", probe_runs=3`
 - **Run 1:** `/run-workflow Run workflows/zero_defect_workflow.py with profile="<profile>"`
 - **Run 2:** `/run-workflow Run workflows/external_review_workflow.py with profile="<profile>"`
 - **Run 3:** `/run-workflow Run workflows/human_feedback_workflow.py with profile="<profile>"`

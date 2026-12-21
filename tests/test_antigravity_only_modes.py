@@ -31,8 +31,12 @@ EXPECTED_AGENTS = CORE_PIPELINE_AGENTS | {
     "zdp-external-reviewer",
     "zdp-feedback-arbiter",
     "zdp-kpi-auditor",
+    "zdp-repo-scout",
+    "zdp-baseline-probe",
+    "zdp-stump-grader",
 }
 EXPECTED_WORKFLOWS = {
+    "csat_scout_workflow.py",
     "zero_defect_workflow.py",
     "external_review_workflow.py",
     "human_feedback_workflow.py",
