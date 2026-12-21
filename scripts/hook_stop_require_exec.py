@@ -41,6 +41,7 @@ def main() -> None:
         os.environ.get("ZDP_HOOK_AUDIT_LOG") or (cwd / ".zdp_hook_audit.jsonl")
     )
 
+    conv_id = str(payload.get("conversationId") or "")
     run_cmd_count = 0
     if log_path.exists():
         for line in log_path.read_text(encoding="utf-8").splitlines():
@@ -49,7 +50,8 @@ def main() -> None:
             try:
                 rec = json.loads(line)
                 if rec.get("tool_name") == "run_command":
-                    run_cmd_count += 1
+                    if not conv_id or rec.get("conversation_id") == conv_id:
+                        run_cmd_count += 1
             except json.JSONDecodeError:
                 continue
 

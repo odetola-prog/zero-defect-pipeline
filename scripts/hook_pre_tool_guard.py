@@ -58,8 +58,18 @@ def main() -> None:
         writable_env = os.environ.get("ZDP_WRITABLE_ROOTS", "")
         if writable_env:
             writable_roots = [Path(p).resolve() for p in writable_env.split(os.pathsep) if p]
-        else:
+        elif (cwd / "candidate").is_dir():
+            # Isolated per-stage clean-room sandbox: strictly scratch/ only
             writable_roots = [(cwd / "scratch").resolve()]
+        else:
+            # Antigravity App /run-workflow at repo root: allow runtime outputs only,
+            # keeping inputs/, .agents/, scripts/, workflows/, orchestrator/, prompts/ read-only.
+            writable_roots = [
+                (cwd / "scratch").resolve(),
+                (cwd / "runs").resolve(),
+                (cwd / "state").resolve(),
+                (cwd / "cleanroom_audit").resolve(),
+            ]
 
         if not any(resolved == root or root in resolved.parents for root in writable_roots):
             deny(

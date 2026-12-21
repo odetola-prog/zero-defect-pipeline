@@ -64,7 +64,10 @@ OFFICIAL_TAGS: dict[str, frozenset[str]] = {
 REQUIRED_RUBRIC_KEYS = frozenset({"id", "aspect", "criterion", "score", "required", "tags"})
 
 V7E_RE = re.compile(r"\bv7e\b", re.IGNORECASE)
-NEXUS_KB_RE = re.compile(r"(?:nexus://|nexus_kb|/nexus/|internal\s+kb\s+path)", re.IGNORECASE)
+NEXUS_KB_RE = re.compile(
+    r"(?:nexus://|nexus_kb|/nexus/|internal\s+kb\s+path|data/knowledgebase/|knowledgebase/wiki/)",
+    re.IGNORECASE,
+)
 DEPRECATED_XLA_RE = re.compile(
     r"\b(?:torch_xla|xm\.mark_step|xm\.xrt_world_size|xm\.xla_device|xmp\.spawn|XLA_USE_BF16)\b"
 )

@@ -156,6 +156,17 @@ class TestCSATLinterAndGuidelines(unittest.TestCase):
             self.assertIn("[G-4.4]", joined)
             self.assertIn("[G-4.5]", joined)
 
+    def test_linter_catches_data_knowledgebase_wiki_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            md_with_kb = VALID_MD + "\n- src-01: data/knowledgebase/wiki/concepts/mxu.md\n"
+            (d / "deliverable.md").write_text(md_with_kb, encoding="utf-8")
+            (d / "grounding.json").write_text(json.dumps(_valid_grounding(), indent=2), encoding="utf-8")
+            (d / "rubric.json").write_text(json.dumps(_valid_rubric(), indent=2), encoding="utf-8")
+
+            errors = lint_deliverable_dir(d)
+            self.assertTrue(any("[G-2.10]" in e for e in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()

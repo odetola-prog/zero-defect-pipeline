@@ -188,6 +188,64 @@ class TestValidatorsAndHooks(unittest.TestCase):
             )
             self.assertEqual(stop_2["decision"], "stop")
 
+            # A different subagent conversationId with zero run_command calls is still blocked
+            stop_other_conv = _run_hook(
+                "hook_stop_require_exec.py",
+                json.dumps(
+                    {
+                        "cwd": str(tmp_path),
+                        "conversationId": "conv-peer-reviewer-2",
+                        "executionNum": 0,
+                        "continuationActive": False,
+                        "fullyIdle": True,
+                        "terminationReason": "NO_TOOL_CALL",
+                    }
+                ),
+                cwd=tmp_path,
+                extra_env=env,
+            )
+            self.assertEqual(stop_other_conv["decision"], "continue")
+
+    def test_pre_tool_hook_repo_root_app_workflow_permissions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "inputs").mkdir()
+            (tmp_path / "runs").mkdir()
+
+            # Allows writing workflow deliverable under runs/
+            allow_runs = _run_hook(
+                "hook_pre_tool_guard.py",
+                json.dumps(
+                    {
+                        "cwd": str(tmp_path),
+                        "toolCall": {
+                            "id": "t-app-1",
+                            "name": "write_file",
+                            "args": {"Path": str(tmp_path / "runs" / "workflow-run" / "deliverable.md")},
+                        },
+                    }
+                ),
+                cwd=tmp_path,
+            )
+            self.assertEqual(allow_runs["decision"], "allow")
+
+            # Still denies modifying canonical inputs/GUIDELINES.md
+            deny_inputs = _run_hook(
+                "hook_pre_tool_guard.py",
+                json.dumps(
+                    {
+                        "cwd": str(tmp_path),
+                        "toolCall": {
+                            "id": "t-app-2",
+                            "name": "write_file",
+                            "args": {"Path": str(tmp_path / "inputs" / "GUIDELINES.md")},
+                        },
+                    }
+                ),
+                cwd=tmp_path,
+            )
+            self.assertEqual(deny_inputs["decision"], "deny")
+
     def test_execution_verifier_and_anti_fp_filter(self) -> None:
         guidelines = REPO_ROOT / "examples" / "semver_smoke_test" / "GUIDELINES.md"
         task = REPO_ROOT / "examples" / "semver_smoke_test" / "TASK.md"

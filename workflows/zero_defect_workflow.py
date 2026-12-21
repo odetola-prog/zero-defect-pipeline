@@ -7,7 +7,7 @@
 #   guidelines_path (default: "inputs/GUIDELINES.md")
 #   task_path       (default: "inputs/TASK.md")
 #   max_revisions   (default: 6)
-#   workspace_mode  (default: "branch" — isolated Git worktree/copy per review tier)
+#   workspace_mode  (default: "inherit" — shares gitignored runs/ deliverables while isolating each tier in a fresh subagent + dedicated scratch dir; pass "branch" for isolated git clones)
 #   review_model    (default: "inherit" — uses your active Antigravity conversation model)
 
 import hashlib
@@ -21,7 +21,7 @@ ws_root = os.path.abspath(args.get("workspace_root", os.getcwd()))
 guidelines_rel = args.get("guidelines_path", "inputs/GUIDELINES.md")
 task_rel = args.get("task_path", "inputs/TASK.md")
 max_revisions = int(args.get("max_revisions", 6))
-review_workspace_mode = args.get("workspace_mode", "branch")
+review_workspace_mode = args.get("workspace_mode", "inherit")
 review_model = args.get("review_model", "inherit")
 run_label = args.get("run_id", "workflow-run")
 
@@ -226,6 +226,9 @@ for rev in range(1, max_revisions + 1):
         f"Execute Phase A (5 drafting passes + 3 read-alouds) AND Phase B (5 hostile self-review "
         f"passes + 3 read-alouds), autonomously running EVERY code block, script, and test via "
         f"`run_command`.\n"
+        f"Whenever `rubric.json` or `grounding.json` is part of the deliverable, you MUST also run "
+        f"`python3 scripts/lint_csat_deliverable.py {deliverable_rel}` via `run_command` and achieve "
+        f"exit code 0 (`\"passed\": true`).\n"
         f"Active calibration checklist from prior misses:\n{format_lessons('author')}\n"
         f"Accumulated regression commands that MUST still pass: {json.dumps(regression_commands)}\n"
         f"Defects to resolve (empty on rev 1): {json.dumps(active_defects, indent=2)}\n"
@@ -295,6 +298,9 @@ for rev in range(1, max_revisions + 1):
             f"for copying/running code and temporary verification harnesses.\n"
             f"You MUST independently execute EVERY code block, script, and test via `run_command` "
             f"and complete all 5 audit passes + 3 read-aloud rounds.\n"
+            f"Whenever `rubric.json` or `grounding.json` is present, you MUST also run "
+            f"`python3 scripts/lint_csat_deliverable.py {deliverable_rel}` via `run_command` "
+            f"and reject if exit code != 0.\n"
             f"Active calibration checklist from prior misses:\n{format_lessons(tier_name)}\n"
             f"Approve ONLY if zero major or minor defects exist. Every defect MUST cite an exact "
             f"clause ID from `{guidelines_rel}` (or `EXECUTION_INVARIANT`), verbatim excerpt, and "
@@ -388,6 +394,8 @@ for rev in range(1, max_revisions + 1):
         f"Autonomously execute EVERY setup step, code block, script, and test from scratch via "
         f"`run_command` inside a clean `{neutral_scratch_rel}/` directory, and execute 5 structured "
         f"audit passes + 3 read-aloud rounds.\n"
+        f"Whenever `rubric.json` or `grounding.json` is present, also run "
+        f"`python3 scripts/lint_csat_deliverable.py {neutral_cand_rel}` via `run_command`.\n"
         f"Approve ONLY if zero verifiable major or minor defects exist. Reject if ANY verifiable "
         f"defect exists with exact clause citation, verbatim quote, and repro command/error."
     )
@@ -457,7 +465,9 @@ if final_approved:
             f"Package verified deliverable from `{approved_deliverable_rel}/` into "
             f"`{final_dir_rel}/deliverable/` WITHOUT altering a single byte of approved code.\n"
             f"Write `{final_dir_rel}/AUDIT_SUMMARY.md` summarizing revision {approved_rev}, "
-            f"audit trail: {json.dumps(audit_trail)}, and re-run tests on the packaged copy."
+            f"audit trail: {json.dumps(audit_trail)}, and re-run tests (plus "
+            f"`python3 scripts/lint_csat_deliverable.py {final_dir_rel}/deliverable` if "
+            f"`rubric.json` or `grounding.json` is present) on the packaged copy."
         ),
         schema=OUTPUT_SCHEMA,
         role="Output Agent",
