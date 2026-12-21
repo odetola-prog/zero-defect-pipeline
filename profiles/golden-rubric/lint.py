@@ -15,11 +15,16 @@ from scripts.lint_csat_deliverable import lint_deliverable_dir
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("Usage: python3 profiles/golden-rubric/lint.py <deliverable_dir>", file=sys.stderr)
+    args = [a for a in argv[1:] if a != "--require-export-files"]
+    require_exports = "--require-export-files" in argv[1:]
+    if len(args) != 1:
+        print(
+            "Usage: python3 profiles/golden-rubric/lint.py [--require-export-files] <deliverable_dir>",
+            file=sys.stderr,
+        )
         return 2
-    target = Path(argv[1]).resolve()
-    errors = lint_deliverable_dir(target)
+    target = Path(args[0]).resolve()
+    errors = lint_deliverable_dir(target, require_export_files=require_exports)
     report = {
         "target_dir": str(target),
         "profile": "golden-rubric",

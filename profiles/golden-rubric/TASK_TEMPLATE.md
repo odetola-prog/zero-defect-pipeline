@@ -24,7 +24,10 @@
 ```
 
 ## 5. Required Deliverable Files inside `deliverable/`
-1. `deliverable.md` — Complete Version 2.0 Golden Solution (150–700 words prose excluding code), recorded Answer Shape, Verification Block (1-line Verification Record + tests + verbatim output), Grounding JSON, Rubric JSON + scoring statement, Check 1 (100%), Check 2 (non-blank `Why`), Check 3 audit.
-2. `grounding.json` — Standalone copy of the Grounding JSON block (omit if no external source is used).
-3. `rubric.json` — Standalone copy of the Rubric JSON array.
-4. `verify.py` — Standalone verification script matching the Verification Block.
+1. `deliverable.md` — Complete Version 2.0 Golden Solution (150–700 words prose excluding code), recorded Answer Shape, Verification Block (1-line Verification Record + tests + verbatim output), Grounding JSON, Rubric JSON + scoring statement, Check 1 (100%), Check 2 (non-blank `Why`), Check 3 audit, and Tracker Ready Notes.
+2. `golden_solution.txt` — Standalone **100% pure ASCII** plain text (zero LaTeX/Unicode) containing Golden Solution + Verification Record + Verification Script + Verification Results.
+3. `score_summary.txt` — Exact 5-line summary (`Shape`, `Raw Baseline Score`, `Total Possible Score`, `Check 1: Golden scores 100%?`, `Check 2: Baseline score (0 to 100)`).
+4. `tracker_aggregate.md` & `tracker_row.tsv` — Full 20-column aggregated tracker output (with 100% pure ASCII `Golden Solution` and `Notes`). Generate deterministically via `python3 scripts/build_golden_outputs.py <TASK.md> <deliverable_dir>`.
+5. `grounding.json` — Standalone copy of the Grounding JSON block (omit if no external source is used).
+6. `rubric.json` — Standalone copy of the Rubric JSON array.
+7. `verify.py` — Standalone verification script matching the Verification Block.

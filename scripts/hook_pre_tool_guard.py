@@ -67,6 +67,7 @@ def main() -> None:
             writable_roots = [
                 (cwd / "scratch").resolve(),
                 (cwd / "runs").resolve(),
+                (cwd / "deliverables").resolve(),
                 (cwd / "state").resolve(),
                 (cwd / "cleanroom_audit").resolve(),
             ]

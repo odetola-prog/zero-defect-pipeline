@@ -167,6 +167,44 @@ class TestCSATLinterAndGuidelines(unittest.TestCase):
             errors = lint_deliverable_dir(d)
             self.assertTrue(any("[G-2.10]" in e for e in errors), errors)
 
+    def test_build_golden_outputs_and_strict_pure_ascii_linter(self) -> None:
+        import csv
+        import shutil
+        from scripts.build_golden_outputs import TRACKER_COLUMNS, build_golden_outputs
+
+        csat_task = REPO_ROOT / "profiles" / "golden-rubric" / "tasks" / "CSAT051" / "TASK.md"
+        csat_deliv = REPO_ROOT / "deliverables" / "golden-rubric" / "CSAT051" / "deliverable"
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "deliverable"
+            shutil.copytree(csat_deliv, work)
+            res = build_golden_outputs(csat_task, work)
+            self.assertTrue(res["golden_solution_pure_ascii"])
+            self.assertTrue(res["notes_pure_ascii"])
+            self.assertEqual(res["scores"]["raw_baseline_score"], 14)
+            self.assertEqual(res["scores"]["total_possible_score"], 47)
+            self.assertEqual(res["scores"]["check1_golden_100"], "Yes")
+            self.assertEqual(res["scores"]["check2_baseline_score_0_100"], 0)
+            self.assertEqual(lint_deliverable_dir(work, require_export_files=True), [])
+
+            # Verify TSV has exact 20 columns and 1 data row
+            with (work / "tracker_row.tsv").open("r", encoding="utf-8", newline="") as fh:
+                rows = list(csv.reader(fh, delimiter="\t"))
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(tuple(rows[0]), TRACKER_COLUMNS)
+            self.assertEqual(rows[1][0], "CSAT051")
+            self.assertIn("By pre-scaling the queries", rows[1][7])  # full Model Output intact
+
+            # Inject non-ASCII + LaTeX into golden_solution.txt & Notes -> linter catches both
+            (work / "golden_solution.txt").write_text(
+                (work / "golden_solution.txt").read_text(encoding="utf-8") + "\nBad: 2× \\frac{1}{2}\n",
+                encoding="utf-8",
+            )
+            (work / "score_summary.txt").write_text("Shape - B\n", encoding="utf-8")
+            bad_errs = "\n".join(lint_deliverable_dir(work, require_export_files=True))
+            self.assertIn("must be 100% pure ASCII", bad_errs)
+            self.assertIn("must contain zero LaTeX", bad_errs)
+            self.assertIn("score_summary.txt is missing required line", bad_errs)
+
 
 if __name__ == "__main__":
     unittest.main()

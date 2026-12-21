@@ -367,13 +367,22 @@ def build_extra_instructions_block(global_extra, prof_extra, task_extra, inline_
     )
 
 
-def linter_instruction_for(target_dir_rel):
-    if not linter_rel:
-        return ""
-    return (
-        f"You MUST run the profile automated QC linter `python3 {linter_rel} {target_dir_rel}` via "
-        f"`run_command` and achieve exit code 0 (`\"passed\": true`).\n"
-    )
+def linter_instruction_for(target_dir_rel, task_rel_for_export="", is_author=False):
+    parts = []
+    if is_author and active_profile in ("golden-rubric", "default") and task_rel_for_export:
+        parts.append(
+            f"After writing `deliverable.md`, `rubric.json`, `verify.py` (and `grounding.json` if needed), "
+            f"you MUST run `python3 scripts/build_golden_outputs.py {task_rel_for_export} {target_dir_rel}` "
+            f"via `run_command` to generate pure-ASCII `golden_solution.txt`, `score_summary.txt`, "
+            f"`tracker_aggregate.md`, and `tracker_row.tsv`.\n"
+        )
+    if linter_rel:
+        extra_flag = " --require-export-files" if active_profile in ("golden-rubric", "default") else ""
+        parts.append(
+            f"You MUST run the profile automated QC linter `python3 {linter_rel}{extra_flag} {target_dir_rel}` "
+            f"via `run_command` and achieve exit code 0 (`\"passed\": true`).\n"
+        )
+    return "".join(parts)
 
 
 batch_results = []
@@ -442,7 +451,7 @@ for task_item in task_queue:
             f"Execute Phase A (5 drafting passes + 3 read-alouds) AND Phase B (5 hostile self-review "
             f"passes + 3 read-alouds), autonomously running EVERY code block, script, and test via "
             f"`run_command`.\n"
-            f"{linter_instruction_for(deliverable_rel)}"
+            f"{linter_instruction_for(deliverable_rel, task_rel_for_export=task_rel, is_author=True)}"
             f"Active calibration checklist from prior misses:\n{format_lessons('author')}\n"
             f"Accumulated regression commands that MUST still pass: {json.dumps(regression_commands)}\n"
             f"Defects to resolve (empty on rev 1): {json.dumps(active_defects, indent=2)}\n"
@@ -659,13 +668,17 @@ for task_item in task_queue:
     if final_approved:
         phase(f"[{active_profile}/{task_id}] Stage 9: Output Agent Packaging")
         final_dir_rel = f"{runs_prefix}/{task_id}/final_delivery"
-        lint_recheck = f" and `python3 {linter_rel} {final_dir_rel}/deliverable`" if linter_rel else ""
+        tracked_dir_rel = f"deliverables/{active_profile}/{task_id}"
+        extra_flag = " --require-export-files" if active_profile in ("golden-rubric", "default") else ""
+        lint_recheck = f" and `python3 {linter_rel}{extra_flag} {final_dir_rel}/deliverable`" if linter_rel else ""
         out_res = await agent(
             (
                 f"Package verified deliverable for `{active_profile}/{task_id}` from `{approved_deliverable_rel}/` into "
-                f"`{final_dir_rel}/deliverable/` WITHOUT altering a single byte of approved code.\n"
-                f"Write `{final_dir_rel}/AUDIT_SUMMARY.md` summarizing revision {approved_rev}, "
-                f"audit trail: {json.dumps(audit_trail)}, and re-run tests{lint_recheck} on the packaged copy."
+                f"`{final_dir_rel}/deliverable/` AND mirror an exact byte-identical copy into the Git-tracked folder "
+                f"`{tracked_dir_rel}/deliverable/` WITHOUT altering a single byte of approved code.\n"
+                f"Write `{final_dir_rel}/AUDIT_SUMMARY.md` (and copy it to `{tracked_dir_rel}/AUDIT_SUMMARY.md`) "
+                f"summarizing revision {approved_rev}, audit trail: {json.dumps(audit_trail)}, and re-run "
+                f"tests{lint_recheck} on the packaged copy."
             ),
             schema=OUTPUT_SCHEMA,
             role=f"{active_profile}:{task_id} Output Agent",
@@ -673,8 +686,8 @@ for task_item in task_queue:
             workspace="inherit",
             model=review_model,
         )
-        final_delivery_rel = out_res["final_delivery_dir"]
-        log(f"[{active_profile}/{task_id}] APPROVED AND DELIVERED (rev {approved_rev}): {final_delivery_rel}")
+        final_delivery_rel = tracked_dir_rel
+        log(f"[{active_profile}/{task_id}] APPROVED AND DELIVERED (rev {approved_rev}): {final_dir_rel} (tracked copy: {tracked_dir_rel})")
     else:
         if not escalation_reason:
             escalation_reason = f"Did not reach approval within {max_revisions} revision(s)."

@@ -7,13 +7,12 @@
 ## 0. Precedence & Deliverable Structure
 
 - **G-0.1 (Version 2.0 Authority & Legacy Supersession):** Version 2.0 (2026-12-17) strictly supersedes older Aug/Sep 2026 CSAT Question Bank guidelines and checklists wherever they conflict—specifically on TPU v6+ hardware cutoff (no v3/v4/v5e/v5p for new authoring), native `torch_tpu` (`backend="tpu"`) instead of deprecated `torch_xla`/`xm.*`/XRT, the Answer-First vs. Stop-and-Ask policy, and non-circular Grounding (no Nexus KB paths or filename citations).
-- **G-0.2 (Complete Task Deliverable Components):** Every completed task deliverable must include:
-  1. Target Prompt metadata (Category, Technical Pillar, Difficulty, and recorded Answer Shape `A`, `B`, `C1`, or `C2`).
-  2. **Golden Solution** (written directly as the ideal answer, plus working code if requested).
-  3. **Verification Block** (with the 1-line Verification Record at the top, standalone verification tests, and verbatim observed output).
-  4. **Grounding JSON Block** (included if and only if the Golden Solution relies on external primary sources; omitted otherwise).
-  5. **Rubric JSON** (exact JSON array schema with scoring statement).
-  6. **Quality Verification Checks** (Check 1: Golden self-score = 100%; Check 2: Failed baseline model score with per-item `Why`; Check 3: Inter-rater agreement confirmation).
+- **G-0.2 (Complete Task Deliverable Components & Pure-ASCII Exports):** Every completed task deliverable inside `deliverable/` MUST include:
+  1. `deliverable.md` — Full report with Target Prompt metadata (Category, Technical Pillar, Difficulty, recorded Answer Shape `A`, `B`, `C1`, or `C2`), Golden Solution, Verification Block (1-line Verification Record + tests + verbatim output), Grounding JSON Block (when relying on external primary sources), Rubric JSON + scoring statement, and Quality Verification Checks (Check 1 = 100%, Check 2 with non-blank `Why`, Check 3 inter-rater audit).
+  2. `golden_solution.txt` — Dedicated **100% pure ASCII plain text** file (zero LaTeX or Unicode math/dash symbols) containing ONLY the Golden Solution + Verification Record + Verification Script + Verbatim Verification Results for clean copy-pasting.
+  3. `score_summary.txt` — Dedicated 5-line pure ASCII score card (`Shape - ...`, `Raw Baseline Score - ...`, `Total Possible Score - ...`, `Check 1: Golden scores 100%? - ...`, `Check 2: Baseline score (0 to 100) - ...`).
+  4. `tracker_aggregate.md` (and `tracker_row.tsv`) — Complete 20-column aggregated tracker output (`UID`, `Category`, `Prompt (full text incl. code)`, `Sub category`, `Model Result`, `Has code`, `Failure Note`, `Model Output`, `Expected Results`, `Source (URL / repo path)`, `Difficulty`, `Shape (A/B/C)`, `Golden Solution` [100% pure ASCII], `Grounding`, `Rubric`, `Raw Baseline Score`, `Total Possible Score`, `Check 1: Golden scores 100%?`, `Check 2: Baseline score (0 to 100)`, `Notes` [100% pure ASCII]).
+  5. `grounding.json` (if relying on external primary sources; omitted otherwise), `rubric.json`, and `verify.py`.
 
 ---
 

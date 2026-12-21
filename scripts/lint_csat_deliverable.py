@@ -247,7 +247,63 @@ def lint_rubric_file(rubric_path: Path) -> list[str]:
     return errors
 
 
-def lint_deliverable_dir(target_dir: Path) -> list[str]:
+LATEX_MATH_RE = re.compile(
+    r"(?:\\(?:frac|sqrt|text|mathrm|approx|times|leq|geq|neq|rightarrow|left|right)\b|\$\$|\\\(|\\\[)"
+)
+REQUIRED_SCORE_SUMMARY_PREFIXES = (
+    "Shape - ",
+    "Raw Baseline Score - ",
+    "Total Possible Score - ",
+    "Check 1: Golden scores 100%? - ",
+    "Check 2: Baseline score (0 to 100) - ",
+)
+REQUIRED_AGGREGATE_SECTIONS = (
+    "## UID",
+    "## Category",
+    "## Prompt (full text incl. code)",
+    "## Sub category",
+    "## Model Result",
+    "## Has code",
+    "## Failure Note",
+    "## Model Output",
+    "## Expected Results",
+    "## Source (URL / repo path)",
+    "## Difficulty",
+    "## Shape (A/B/C)",
+    "## Golden Solution",
+    "## Grounding",
+    "## Rubric",
+    "## Raw Baseline Score",
+    "## Total Possible Score",
+    "## Check 1: Golden scores 100%?",
+    "## Check 2: Baseline score (0 to 100)",
+    "## Notes",
+)
+
+
+def _check_pure_ascii_and_no_latex(text: str, label: str) -> list[str]:
+    errs: list[str] = []
+    non_ascii = sorted({ch for ch in text if ord(ch) >= 128})
+    if non_ascii:
+        preview = ", ".join(f"{ch!r} (U+{ord(ch):04X})" for ch in non_ascii[:5])
+        errs.append(f"[G-0.2] {label} must be 100% pure ASCII plain text; found non-ASCII character(s): {preview}.")
+    lm = LATEX_MATH_RE.search(text)
+    if lm:
+        errs.append(f"[G-0.2] {label} must contain zero LaTeX math symbols; found {lm.group(0)!r}.")
+    return errs
+
+
+def _extract_md_section_h2(md_text: str, heading: str) -> str:
+    marker = f"## {heading}\n"
+    idx = md_text.find(marker)
+    if idx == -1:
+        return ""
+    start = idx + len(marker)
+    nxt = md_text.find("\n## ", start)
+    return md_text[start:nxt] if nxt != -1 else md_text[start:]
+
+
+def lint_deliverable_dir(target_dir: Path, require_export_files: bool = False) -> list[str]:
     errors: list[str] = []
     if not target_dir.is_dir():
         return [f"Deliverable directory does not exist: {target_dir}"]
@@ -293,15 +349,63 @@ def lint_deliverable_dir(target_dir: Path) -> list[str]:
                 f"(use native torch_tpu backend='tpu')."
             )
 
+    # Validate dedicated pure-ASCII golden_solution.txt (Golden Solution + Verification Script + Results)
+    golden_txt = target_dir / "golden_solution.txt"
+    if golden_txt.exists():
+        g_body = golden_txt.read_text(encoding="utf-8")
+        errors.extend(_check_pure_ascii_and_no_latex(g_body, "golden_solution.txt"))
+        if V7E_RE.search(g_body):
+            errors.append("[G-1.1] golden_solution.txt uses banned internal chip code 'v7e'.")
+        if NEXUS_KB_RE.search(g_body):
+            errors.append("[G-2.10] golden_solution.txt references an internal Nexus KB path.")
+        if not VERIFICATION_RECORD_RE.search(g_body):
+            errors.append("[G-2.9] golden_solution.txt is missing the 1-line Verification Record.")
+        if "VERIFICATION" not in g_body.upper():
+            errors.append("[G-0.2] golden_solution.txt must include the Verification Block (script + results).")
+    elif require_export_files:
+        errors.append("[G-0.2] Missing required export file: golden_solution.txt")
+
+    # Validate compact score_summary.txt
+    score_txt = target_dir / "score_summary.txt"
+    if score_txt.exists():
+        s_body = score_txt.read_text(encoding="utf-8")
+        errors.extend(_check_pure_ascii_and_no_latex(s_body, "score_summary.txt"))
+        for prefix in REQUIRED_SCORE_SUMMARY_PREFIXES:
+            if prefix not in s_body:
+                errors.append(f"[G-0.2] score_summary.txt is missing required line starting with '{prefix}'.")
+    elif require_export_files:
+        errors.append("[G-0.2] Missing required export file: score_summary.txt")
+
+    # Validate 20-column tracker_aggregate.md (pure ASCII Golden Solution & Notes)
+    agg_md = target_dir / "tracker_aggregate.md"
+    if agg_md.exists():
+        a_body = agg_md.read_text(encoding="utf-8")
+        for heading in REQUIRED_AGGREGATE_SECTIONS:
+            if heading not in a_body:
+                errors.append(f"[G-0.2] tracker_aggregate.md is missing required section '{heading}'.")
+        gs_sec = _extract_md_section_h2(a_body, "Golden Solution")
+        if gs_sec:
+            errors.extend(_check_pure_ascii_and_no_latex(gs_sec, "tracker_aggregate.md (Golden Solution)"))
+        notes_sec = _extract_md_section_h2(a_body, "Notes")
+        if notes_sec:
+            errors.extend(_check_pure_ascii_and_no_latex(notes_sec, "tracker_aggregate.md (Notes)"))
+    elif require_export_files:
+        errors.append("[G-0.2] Missing required export file: tracker_aggregate.md")
+
     return errors
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("Usage: python3 scripts/lint_csat_deliverable.py <deliverable_dir>", file=sys.stderr)
+    args = [a for a in argv[1:] if a != "--require-export-files"]
+    require_exports = "--require-export-files" in argv[1:]
+    if len(args) != 1:
+        print(
+            "Usage: python3 scripts/lint_csat_deliverable.py [--require-export-files] <deliverable_dir>",
+            file=sys.stderr,
+        )
         return 2
-    target = Path(argv[1]).resolve()
-    errors = lint_deliverable_dir(target)
+    target = Path(args[0]).resolve()
+    errors = lint_deliverable_dir(target, require_export_files=require_exports)
     report = {
         "target_dir": str(target),
         "passed": len(errors) == 0,
