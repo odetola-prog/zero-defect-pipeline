@@ -358,6 +358,8 @@ def lint_deliverable_dir(target_dir: Path, require_export_files: bool = False) -
                 f"[G-1.3] verify.py uses deprecated torch_xla/XRT symbol '{dep_match.group(0)}' "
                 f"(use native torch_tpu backend='tpu')."
             )
+    elif require_export_files:
+        errors.append("[G-0.2/G-2.9/G-5.5] Missing required standalone verification script: verify.py")
 
     # Validate dedicated pure-ASCII golden_solution.txt (Golden Solution + Verification Script + Results)
     golden_txt = target_dir / "golden_solution.txt"
@@ -374,6 +376,10 @@ def lint_deliverable_dir(target_dir: Path, require_export_files: bool = False) -
             errors.append("[G-2.9] golden_solution.txt is missing the 1-line Verification Record.")
         if "VERIFICATION" not in g_body.upper():
             errors.append("[G-0.2] golden_solution.txt must include the Verification Block (script + results).")
+        if "VERIFICATION SCRIPT" not in g_body.upper():
+            errors.append("[G-0.2/G-5.5] golden_solution.txt must include the Verification Script section.")
+        if "VERIFICATION RESULTS" not in g_body.upper():
+            errors.append("[G-0.2/G-5.5] golden_solution.txt must include the Verification Results section.")
         for slop in lint_prose_text(g_body, filename="golden_solution.txt"):
             errors.append(
                 f"[NO-SLOP:{slop['rule']}] golden_solution.txt:L{slop['line']} {slop['message']}"

@@ -287,12 +287,35 @@ def build_golden_outputs(task_md_path: Path, deliverable_dir: Path) -> dict[str,
     shape = _normalize_shape(_extract_meta(combined_meta, ("Answer Shape", "Shape (A/B/C)", "Shape")))
 
     prompt_text = _extract_first_fenced_block(_extract_section(task_md, r"(?:\d+\.\s*)?(?:Verbatim\s+)?Prompt[^\n]*"))
-    expected_results = _extract_blockquote_or_text(
-        _extract_section(task_md, r"(?:\d+\.\s*)?(?:Verbatim\s+)?Expected\s+Results[^\n]*")
+
+    # Prefer revised/corrected Expected Results and Failure Note in deliverable.md (per G-2.12);
+    # fall back cleanly to TASK.md when no revision section is present.
+    revised_expected_raw = _extract_section(
+        deliv_md, r"(?:Revised|Corrected|Updated)\s+Expected\s+Results[^\n]*"
     )
-    failure_note = _extract_blockquote_or_text(
-        _extract_section(task_md, r"(?:\d+\.\s*)?(?:Verbatim\s+)?Failure\s+Note[^\n]*")
+    if not revised_expected_raw:
+        revised_expected_raw = _extract_section(deliv_md, r"Expected\s+Results[^\n]*")
+    expected_results_revised = bool(revised_expected_raw.strip())
+    if expected_results_revised:
+        expected_results = _extract_blockquote_or_text(_extract_first_fenced_block(revised_expected_raw))
+    else:
+        expected_results = _extract_blockquote_or_text(
+            _extract_section(task_md, r"(?:\d+\.\s*)?(?:Verbatim\s+)?Expected\s+Results[^\n]*")
+        )
+
+    revised_failure_raw = _extract_section(
+        deliv_md, r"(?:Revised|Corrected|Updated)\s+Failure\s+Note[^\n]*"
     )
+    if not revised_failure_raw:
+        revised_failure_raw = _extract_section(deliv_md, r"Failure\s+Note[^\n]*")
+    failure_note_revised = bool(revised_failure_raw.strip())
+    if failure_note_revised:
+        failure_note = _extract_blockquote_or_text(_extract_first_fenced_block(revised_failure_raw))
+    else:
+        failure_note = _extract_blockquote_or_text(
+            _extract_section(task_md, r"(?:\d+\.\s*)?(?:Verbatim\s+)?Failure\s+Note[^\n]*")
+        )
+
     model_output = _extract_first_fenced_block(
         _extract_section(task_md, r"(?:\d+\.\s*)?(?:Verbatim\s+)?(?:Baseline\s+)?Model\s+(?:Failure\s+)?Output[^\n]*")
     )
@@ -418,6 +441,8 @@ def build_golden_outputs(task_md_path: Path, deliverable_dir: Path) -> dict[str,
             "tracker_row.tsv",
         ],
         "scores": scores,
+        "expected_results_revised": expected_results_revised,
+        "failure_note_revised": failure_note_revised,
         "golden_solution_pure_ascii": all(ord(c) < 128 for c in golden_solution_txt),
         "notes_pure_ascii": all(ord(c) < 128 for c in notes_ascii),
     }

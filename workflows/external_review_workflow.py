@@ -287,6 +287,7 @@ for item in review_queue:
     guidelines_text = await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, guidelines_rel)))
     valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
     valid_clauses.add("EXECUTION_INVARIANT")
+    valid_clauses.add("NO_AI_SLOP")
 
     prof_extra = ""
     if item["profile_extra_rel"] and os.path.isfile(os.path.join(ws_root, item["profile_extra_rel"])):
@@ -311,8 +312,8 @@ for item in review_queue:
             f"Additional review focus:\n{extra_notes}\n\n"
             f"NEVER edit `{ext_rel}/`, `{guidelines_rel}`, or `{t_rel}`.\n"
             f"Use scratch directory `{runs_prefix}/{tid}/external_review/scratch_peer/` for all test harnesses.\n"
-            f"{lint_cmd}execute all code/scripts via `run_command`. Complete 5 passes + 3 read-alouds.\n"
-            f"Report ONLY objective defects grounded in exact `G-X.Y` clauses (or `EXECUTION_INVARIANT`) with verbatim quotes."
+            f"{lint_cmd}execute `verify.py` and all code/scripts via `run_command`, auditing BOTH the Verification Script and Verification Results verbatim (`G-2.9`, `G-5.5`), plus `Failure Note` and `Expected Results` accuracy (`G-2.12`). Complete 5 passes + 3 read-alouds.\n"
+            f"Report ONLY objective defects grounded in exact `G-X.Y` clauses (or `EXECUTION_INVARIANT` / `NO_AI_SLOP`) with verbatim quotes."
         ),
         schema=STAGE_AUDIT_SCHEMA,
         role=f"{pname}:{tid} Ext Peer Audit",
@@ -330,7 +331,8 @@ for item in review_queue:
             f"against `{guidelines_rel}` and `{t_rel}`.\n"
             f"Additional review focus:\n{extra_notes}\n\n"
             f"NEVER edit `{ext_rel}/`, `{guidelines_rel}`, or `{t_rel}`.\n"
-            f"Use scratch directory `{runs_prefix}/{tid}/external_review/scratch_judge/` to run stress tests, edge cases, "
+            f"Use scratch directory `{runs_prefix}/{tid}/external_review/scratch_judge/` to run `verify.py`, stress tests, edge cases, "
+            f"Verification Results verbatim checks (`G-2.9`, `G-5.5`), `Failure Note` / `Expected Results` checks (`G-2.12`), "
             f"and `{linter_rel}` (if configured).\n"
             f"Complete 5 passes + 3 read-alouds. Zero false negatives, zero fabricated nitpicks."
         ),

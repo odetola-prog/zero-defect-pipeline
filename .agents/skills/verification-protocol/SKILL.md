@@ -15,14 +15,14 @@ Execute every pass and read-aloud round in order and record concrete, verifiable
    - Parse every numbered clause in `GUIDELINES.md` and every requirement in `TASK.md`.
    - Verify compliance line-by-line against the deliverable. Record checked clause IDs.
 
-2. **Pass 2: Autonomous Code Execution, Factual Accuracy, and Hallucination Audit (`pass_2_execution_and_fact_audit`)**
+2. **Pass 2: Autonomous Code Execution, Verification Script/Results Audit, and Fact Check (`pass_2_execution_and_fact_audit`)**
    - Run the bundled block extractor to inventory every runnable code block and file:
      `python3 .agents/skills/verification-protocol/scripts/extract_code_blocks.py candidate/`
      (or `deliverable/` for Author).
    - Run the profile QC linter AND the anti-AI-slop linter:
      `python3 scripts/lint_no_ai_slop.py candidate/` (or `deliverable/` for Author), and when `rubric.json` or `grounding.json` is present, `python3 scripts/lint_csat_deliverable.py candidate/`, confirming exit code `0`.
-   - Execute EVERY script, code block, setup step, and test from scratch inside `scratch/` via `run_command`.
-   - Compare actual exit codes, stdout, and stderr verbatim against every stated result and claim.
+   - **Always Run Through Verification Scripts and Verification Results (`G-2.9`, `G-5.5`):** Autonomously execute `verify.py` and EVERY script, code block, setup step, and test from scratch inside `scratch/` via `run_command`. Audit `verify.py` assertions, edge cases, negative/mutant checks, and exact parity across `verify.py`, `deliverable.md`, and `golden_solution.txt`. Compare freshly observed exit codes, stdout, stderr, and the 1-line Verification Record line by line against every printed result in Verification Results (confirming zero fabricated live TPU output when hardware/packages are unavailable locally).
+   - **Audit Failure Note and Expected Results (`G-2.12`):** Verify that `Failure Note` and `Expected Results` (including any `## Revised Failure Note` or `## Revised Expected Results` written inside `deliverable.md`) match the verbatim `Model Output`, Check 2 scores, Verification Results, and Golden Solution without altering `TASK.md` or `Model Output`.
    - Record exact `tool_call_id`s in `ExecutionEvidenceLog`.
 
 3. **Pass 3: Completeness, Reproducibility, and Self-Containment (`pass_3_completeness_and_self_containment`)**

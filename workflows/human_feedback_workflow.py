@@ -309,6 +309,7 @@ for item in feedback_queue:
     guidelines_sha = hashlib.sha256(guidelines_text.encode("utf-8")).hexdigest()
     valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
     valid_clauses.add("EXECUTION_INVARIANT")
+    valid_clauses.add("NO_AI_SLOP")
 
     prof_extra = ""
     if item["profile_extra_rel"] and os.path.isfile(os.path.join(ws_root, item["profile_extra_rel"])):
@@ -331,7 +332,7 @@ for item in feedback_queue:
             f"Additional context/instructions:\n{extra_notes}\n\n"
             f"NEVER modify `{deliv_rel}/`, `{guidelines_rel}`, `{t_rel}`, or `{fb_rel}`.\n"
             f"Use `{runs_prefix}/{tid}/feedback_resolution/scratch_triage/` to run {lint_hint}"
-            f"`py_compile`, and targeted verification scripts via `run_command` to empirically test EVERY reviewer claim.\n"
+            f"`verify.py`, Verification Results checks (`G-2.9`, `G-5.5`), `py_compile`, and targeted verification scripts via `run_command` to empirically test EVERY reviewer claim (including requests to revise `Failure Note` or `Expected Results` per `G-2.12`).\n"
             f"Break the feedback into distinct points (`FB-01`, `FB-02`, ...) and decide objectively for each:\n"
             f"- `AGREE`: Valid defect backed by `G-X.Y`, factual proof, or execution error.\n"
             f"- `PARTIALLY_AGREE`: Real concern, but reviewer's suggested edit would violate another guideline -> propose a guideline-safe fix.\n"

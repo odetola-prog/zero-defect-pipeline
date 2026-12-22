@@ -1,5 +1,5 @@
 {
-  "inventory_fingerprint": "44d6c73dc83e",
+  "inventory_fingerprint": "900c59c6e476",
   "schema_version": "1.0",
   "repository": "odetola-prog/zero-defect-pipeline",
   "generator": "scripts/generate_command_guide.py",
@@ -33,7 +33,7 @@
       "profile": "golden-rubric",
       "title": "Golden Solutions, Grounding, and Rubrics \u2014 Canonical Team Guidelines (Version 2.0, 2026-12-17)",
       "guidelines_path": "profiles/golden-rubric/GUIDELINES.md",
-      "guidelines_clause_count": 57,
+      "guidelines_clause_count": 59,
       "has_linter": true,
       "linter_path": "profiles/golden-rubric/lint.py",
       "has_nominated_repos": false,

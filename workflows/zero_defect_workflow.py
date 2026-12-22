@@ -370,12 +370,28 @@ def build_extra_instructions_block(global_extra, prof_extra, task_extra, inline_
 
 def linter_instruction_for(target_dir_rel, task_rel_for_export="", is_author=False):
     parts = []
-    if is_author and active_profile in ("golden-rubric", "default") and task_rel_for_export:
+    if active_profile in ("golden-rubric", "default"):
+        if is_author:
+            parts.append(
+                "If `TASK.md` contains an inaccurate, incomplete, or outdated `Failure Note` or "
+                "`Expected Results`, keep `TASK.md` and verbatim `Model Output` untouched and write "
+                "corrected `## Revised Failure Note` and/or `## Revised Expected Results` sections "
+                "inside `deliverable.md` (with rationale in `Notes`, per `G-2.12`).\n"
+            )
+            if task_rel_for_export:
+                parts.append(
+                    f"After writing `deliverable.md`, `rubric.json`, `verify.py` (and `grounding.json` if needed), "
+                    f"you MUST run `python3 scripts/build_golden_outputs.py {task_rel_for_export} {target_dir_rel}` "
+                    f"via `run_command` to generate pure-ASCII `golden_solution.txt`, `score_summary.txt`, "
+                    f"`tracker_aggregate.md`, and `tracker_row.tsv`.\n"
+                )
         parts.append(
-            f"After writing `deliverable.md`, `rubric.json`, `verify.py` (and `grounding.json` if needed), "
-            f"you MUST run `python3 scripts/build_golden_outputs.py {task_rel_for_export} {target_dir_rel}` "
-            f"via `run_command` to generate pure-ASCII `golden_solution.txt`, `score_summary.txt`, "
-            f"`tracker_aggregate.md`, and `tracker_row.tsv`.\n"
+            f"Mandatory Verification Script & Verification Results Audit (`G-2.9`, `G-5.5`): you MUST "
+            f"independently execute and audit `{target_dir_rel}/verify.py`, every runnable code block, "
+            f"the 1-line Verification Record, and every line of printed Verification Results in "
+            f"`deliverable.md` and `golden_solution.txt` (checking syntax, assertions, edge cases, "
+            f"code parity, and exact output match with zero fabricated live TPU results), and verify "
+            f"that `Failure Note` and `Expected Results` match observed evidence (`G-2.12`).\n"
         )
     if linter_rel:
         extra_flag = " --require-export-files" if active_profile in ("golden-rubric", "default") else ""

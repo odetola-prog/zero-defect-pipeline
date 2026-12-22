@@ -205,6 +205,63 @@ class TestCSATLinterAndGuidelines(unittest.TestCase):
             self.assertIn("must contain zero LaTeX", bad_errs)
             self.assertIn("score_summary.txt is missing required line", bad_errs)
 
+    def test_g212_revised_failure_note_and_expected_results_and_g55_checks(self) -> None:
+        import csv
+        import shutil
+        from scripts.build_golden_outputs import build_golden_outputs
+
+        # Both canonical guideline files stay byte-identical and parse G-2.12 and G-5.5
+        prof_g = REPO_ROOT / "profiles" / "golden-rubric" / "GUIDELINES.md"
+        root_g = REPO_ROOT / "inputs" / "GUIDELINES.md"
+        self.assertEqual(prof_g.read_text(encoding="utf-8"), root_g.read_text(encoding="utf-8"))
+        clauses = parse_guideline_clauses(prof_g)
+        self.assertIn("G-2.12", clauses)
+        self.assertIn("G-5.5", clauses)
+
+        csat_task = REPO_ROOT / "profiles" / "golden-rubric" / "tasks" / "CSAT051" / "TASK.md"
+        csat_deliv = REPO_ROOT / "deliverables" / "golden-rubric" / "CSAT051" / "deliverable"
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "deliverable"
+            shutil.copytree(csat_deliv, work)
+
+            # Without revised sections, flags are False and TASK.md values are used
+            res_orig = build_golden_outputs(csat_task, work)
+            self.assertFalse(res_orig["expected_results_revised"])
+            self.assertFalse(res_orig["failure_note_revised"])
+
+            # Add ## Revised Expected Results and ## Revised Failure Note to deliverable.md
+            dm = work / "deliverable.md"
+            dm.write_text(
+                dm.read_text(encoding="utf-8")
+                + "\n## Revised Expected Results\nCorrected expected results anchored to verified execution.\n"
+                + "\n## Revised Failure Note\nCorrected failure note matching verbatim Model Output and Check 2.\n",
+                encoding="utf-8",
+            )
+            res_rev = build_golden_outputs(csat_task, work)
+            self.assertTrue(res_rev["expected_results_revised"])
+            self.assertTrue(res_rev["failure_note_revised"])
+            self.assertEqual(lint_deliverable_dir(work, require_export_files=True), [])
+
+            agg = (work / "tracker_aggregate.md").read_text(encoding="utf-8")
+            self.assertIn("Corrected expected results anchored to verified execution.", agg)
+            self.assertIn("Corrected failure note matching verbatim Model Output and Check 2.", agg)
+            with (work / "tracker_row.tsv").open("r", encoding="utf-8", newline="") as fh:
+                rows = list(csv.reader(fh, delimiter="\t"))
+            self.assertEqual(rows[1][6], "Corrected failure note matching verbatim Model Output and Check 2.")
+            self.assertEqual(rows[1][8], "Corrected expected results anchored to verified execution.")
+
+            # Removing verify.py or stripping Verification Script / Results fails G-5.5 linter gate
+            (work / "verify.py").unlink()
+            (work / "golden_solution.txt").write_text(
+                "Clean golden text.\n\nVERIFICATION BLOCK\n"
+                "Hardware: TPU v6e, 2x2 | Software: jax 0.12.2 | Code: golden verification block | Command: python3 verify.py | Date: 2026-12-22\n",
+                encoding="utf-8",
+            )
+            missing_errs = "\n".join(lint_deliverable_dir(work, require_export_files=True))
+            self.assertIn("[G-0.2/G-2.9/G-5.5] Missing required standalone verification script: verify.py", missing_errs)
+            self.assertIn("must include the Verification Script section", missing_errs)
+            self.assertIn("must include the Verification Results section", missing_errs)
+
 
 if __name__ == "__main__":
     unittest.main()
