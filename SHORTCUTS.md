@@ -1,6 +1,7 @@
 # Quick Shortcuts Cheat Sheet (`Run 0` – `Run 8` × 4 Profiles)
 
-Keep this page pinned in the Antigravity App. Because `.agents/rules/shortcut-commands.md` is always active in this repo, Antigravity automatically understands every profile and shorthand code below.
+Keep this page pinned in the Antigravity App / Jetski. Because `.agents/rules/shortcut-commands.md` and `.agents/rules/natural-language-router.md` are always active (and [`GEMINI.md`](GEMINI.md) covers Gemini CLI / Gemini), you can either use **`Run 0`–`Run 8`** OR just **write what you want in plain English**!
+For the complete auto-updated command catalog, CLI flags, subagents, and natural-language examples, open [`COMMAND_GUIDE.md`](COMMAND_GUIDE.md) (or run `python3 scripts/route_command.py "<what you want>"`).
 
 ---
 

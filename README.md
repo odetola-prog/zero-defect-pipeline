@@ -1,8 +1,9 @@
 # Zero-Defect Multi-Agent Orchestration Pipeline (Google Antigravity)
 
-> **Quick Start Cheat Sheet:** Open [`SHORTCUTS.md`](SHORTCUTS.md) for the 1-page **`Run 0` – `Run 8`** shorthand guide.
+> **Comprehensive Auto-Updated Command Guide (Antigravity, Jetski, Gemini & CLI):** Open [`COMMAND_GUIDE.md`](COMMAND_GUIDE.md) (machine-readable: [`COMMAND_REGISTRY.json`](COMMAND_REGISTRY.json) | 1-page cheat sheet: [`SHORTCUTS.md`](SHORTCUTS.md) | Gemini instructions: [`GEMINI.md`](GEMINI.md)).
+> **Natural-Language Mode:** Just describe what you want in plain English in Antigravity, Jetski, Gemini, or via `python3 scripts/route_command.py "<your request>"` — it automatically selects the exact command!
 
-A deterministic, 9-stage hierarchical multi-agent verification harness built directly for **Google Antigravity** (App, IDE, and CLI) — **no `GEMINI_API_KEY`, Vertex AI billing, or external SDK required.**
+A deterministic, 9-stage hierarchical multi-agent verification harness built directly for **Google Antigravity** (App, IDE, Jetski, and CLI) — **no `GEMINI_API_KEY`, Vertex AI billing, or external SDK required.**
 
 ## Choose Your Antigravity-Only Execution Mode
 

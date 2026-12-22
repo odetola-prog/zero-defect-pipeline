@@ -1,0 +1,864 @@
+{
+  "inventory_fingerprint": "1849f86195de",
+  "schema_version": "1.0",
+  "repository": "odetola-prog/zero-defect-pipeline",
+  "generator": "scripts/generate_command_guide.py",
+  "natural_language_router": "scripts/route_command.py",
+  "profiles": [
+    {
+      "profile": "csat-authoring",
+      "title": "CSAT Prompt Authoring \u2014 Canonical Team Guidelines & Domain Evaluation Checklists",
+      "guidelines_path": "profiles/csat-authoring/GUIDELINES.md",
+      "guidelines_clause_count": 32,
+      "has_linter": true,
+      "linter_path": "profiles/csat-authoring/lint.py",
+      "has_nominated_repos": true,
+      "task_count": 1,
+      "task_ids": [
+        "CSAT3000"
+      ]
+    },
+    {
+      "profile": "csat-review",
+      "title": "CSAT Prompt Peer & Lead Reviewing \u2014 Canonical Team Guidelines",
+      "guidelines_path": "profiles/csat-review/GUIDELINES.md",
+      "guidelines_clause_count": 23,
+      "has_linter": true,
+      "linter_path": "profiles/csat-review/lint.py",
+      "has_nominated_repos": false,
+      "task_count": 0,
+      "task_ids": []
+    },
+    {
+      "profile": "golden-rubric",
+      "title": "Golden Solutions, Grounding, and Rubrics \u2014 Canonical Team Guidelines (Version 2.0, 2026-12-17)",
+      "guidelines_path": "profiles/golden-rubric/GUIDELINES.md",
+      "guidelines_clause_count": 57,
+      "has_linter": true,
+      "linter_path": "profiles/golden-rubric/lint.py",
+      "has_nominated_repos": false,
+      "task_count": 1,
+      "task_ids": [
+        "CSAT051"
+      ]
+    },
+    {
+      "profile": "orchestrator",
+      "title": "Orchestrator & TPU Agent Suite Harbor Eval Requirements \u2014 Canonical Guidelines",
+      "guidelines_path": "profiles/orchestrator/GUIDELINES.md",
+      "guidelines_clause_count": 21,
+      "has_linter": true,
+      "linter_path": "profiles/orchestrator/lint.py",
+      "has_nominated_repos": false,
+      "task_count": 0,
+      "task_ids": []
+    }
+  ],
+  "workflows": [
+    {
+      "file": "workflows/clean_slate_kpi_audit.py",
+      "name": "clean_slate_kpi_audit.py",
+      "shortcut": "Run 4",
+      "title": "Clean-Slate Multi-Output KPI Audit & Gap Analysis (Multi-Profile)",
+      "args": [
+        "workspace_root",
+        "profile",
+        "source",
+        "task_ids",
+        "review_model"
+      ],
+      "agents_used": [
+        "zdp-kpi-auditor"
+      ]
+    },
+    {
+      "file": "workflows/csat_scout_workflow.py",
+      "name": "csat_scout_workflow.py",
+      "shortcut": "Run 0",
+      "title": "Autonomous CSAT Repo Scout, Multi-Trial Stumping, Auto-Hardening & 9-Stage Zero-Defect Pipeline (`Run 0`)",
+      "args": [
+        "workspace_root",
+        "profile",
+        "task_id",
+        "task_ids",
+        "category",
+        "subcategory",
+        "has_code",
+        "repos",
+        "auto_probe",
+        "probe_mode",
+        "probe_runs",
+        "probe_model",
+        "max_harden_rounds",
+        "run_full_pipeline",
+        "max_revisions",
+        "review_model",
+        "workspace_mode",
+        "extra_instructions",
+        "refresh_context"
+      ],
+      "agents_used": [
+        "zdp-author",
+        "zdp-baseline-probe",
+        "zdp-chief-judge",
+        "zdp-head-reviewer",
+        "zdp-lead-reviewer",
+        "zdp-litmus-auditor",
+        "zdp-output-agent",
+        "zdp-peer-reviewer",
+        "zdp-repo-scout",
+        "zdp-stump-grader",
+        "zdp-superintendent",
+        "zdp-supervisor-reviewer"
+      ]
+    },
+    {
+      "file": "workflows/external_review_workflow.py",
+      "name": "external_review_workflow.py",
+      "shortcut": "Run 2",
+      "title": "External-Author Review Mode (\"Be the Reviewer\") \u2014 Multi-Profile",
+      "args": [
+        "workspace_root",
+        "profile",
+        "task_ids",
+        "extra_instructions",
+        "refresh_context",
+        "review_model"
+      ],
+      "agents_used": [
+        "zdp-chief-judge",
+        "zdp-external-reviewer",
+        "zdp-litmus-auditor",
+        "zdp-peer-reviewer"
+      ]
+    },
+    {
+      "file": "workflows/human_feedback_workflow.py",
+      "name": "human_feedback_workflow.py",
+      "shortcut": "Run 3",
+      "title": "Human Reviewer Feedback Triage & Resolution \u2014 Multi-Profile",
+      "args": [
+        "workspace_root",
+        "profile",
+        "task_ids",
+        "extra_instructions",
+        "max_revisions",
+        "review_model"
+      ],
+      "agents_used": [
+        "zdp-author",
+        "zdp-chief-judge",
+        "zdp-feedback-arbiter",
+        "zdp-litmus-auditor",
+        "zdp-output-agent",
+        "zdp-peer-reviewer"
+      ]
+    },
+    {
+      "file": "workflows/manage_workspace_workflow.py",
+      "name": "manage_workspace_workflow.py",
+      "shortcut": "Run 5\u20138",
+      "title": "Multi-Profile Workspace Manager (List, Profiles, Add, Flush & Refresh)",
+      "args": [
+        "workspace_root",
+        "action",
+        "profile",
+        "task_ids",
+        "clear_postmortems",
+        "include_tasks",
+        "dry_run"
+      ],
+      "agents_used": []
+    },
+    {
+      "file": "workflows/zero_defect_workflow.py",
+      "name": "zero_defect_workflow.py",
+      "shortcut": "Run 1",
+      "title": "9-Stage Zero-Defect Adversarial Pipeline (Multi-Profile & Multi-Task)",
+      "args": [
+        "workspace_root",
+        "profile",
+        "guidelines_path",
+        "task_path",
+        "task_ids",
+        "extra_instructions",
+        "refresh_context",
+        "clear_postmortems",
+        "max_revisions",
+        "workspace_mode",
+        "review_model",
+        "run_id"
+      ],
+      "agents_used": [
+        "zdp-author",
+        "zdp-chief-judge",
+        "zdp-head-reviewer",
+        "zdp-lead-reviewer",
+        "zdp-litmus-auditor",
+        "zdp-output-agent",
+        "zdp-peer-reviewer",
+        "zdp-superintendent",
+        "zdp-supervisor-reviewer"
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "name": "zdp-author",
+      "file": ".agents/agents/zdp-author.md",
+      "description": "Stage 1 Author executing Phase A (5 drafting passes + 3 read-alouds) and Phase B (5 hostile self-review passes + 3 read-alouds) with autonomous code execution.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-baseline-probe",
+      "file": ".agents/agents/zdp-baseline-probe.md",
+      "description": "Strictly isolated, zero-tool, zero-grounding baseline model probe simulating a fresh AI Studio session (tools OFF, grounding OFF) to test whether a raw plain-text CSAT prompt stumps the model.",
+      "tools": []
+    },
+    {
+      "name": "zdp-chief-judge",
+      "file": ".agents/agents/zdp-chief-judge.md",
+      "description": "Tier 7 Chief Judge adversarial red-team reviewer assuming deliverables are flawed and actively attempting to falsify claims and break code with stress tests.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-external-reviewer",
+      "file": ".agents/agents/zdp-external-reviewer.md",
+      "description": "Foolproof external-author submission reviewer that audits third-party deliverables without rewriting them, classifies blockers vs. minor defects, and writes actionable review packets.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-feedback-arbiter",
+      "file": ".agents/agents/zdp-feedback-arbiter.md",
+      "description": "Independent evidence-based human-feedback triage arbiter that verifies each reviewer comment against canonical guidelines and code execution, deciding AGREE, PARTIALLY_AGREE, DISAGREE, or NEEDS_CLARIFICATION.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-head-reviewer",
+      "file": ".agents/agents/zdp-head-reviewer.md",
+      "description": "Tier 4 Head Reviewer enforcing end-to-end coherence, implicit guideline violations, dependency/environment cleanliness, and ambiguity elimination.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-kpi-auditor",
+      "file": ".agents/agents/zdp-kpi-auditor.md",
+      "description": "Strictly blind clean-slate technical auditor that evaluates a candidate deliverable from scratch against canonical guidelines, runs all code and QC linters, and scores objective KPI metrics and pillar gaps.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-lead-reviewer",
+      "file": ".agents/agents/zdp-lead-reviewer.md",
+      "description": "Tier 3 Lead Reviewer enforcing structural integrity, logical soundness, independent boundary/edge-case execution probes, and cross-clause guideline interactions.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-litmus-auditor",
+      "file": ".agents/agents/zdp-litmus-auditor.md",
+      "description": "Independent clean-room technical auditor that verifies a deliverable from scratch against canonical guidelines and task requirements.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-output-agent",
+      "file": ".agents/agents/zdp-output-agent.md",
+      "description": "Stage 9 Output Agent packaging verified deliverables without altering approved code or substance and producing the final audit and execution summary.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-peer-reviewer",
+      "file": ".agents/agents/zdp-peer-reviewer.md",
+      "description": "Tier 2 Peer Reviewer enforcing line-level autonomous code execution, verbatim output verification, literal guideline adherence, and self-containment.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-repo-scout",
+      "file": ".agents/agents/zdp-repo-scout.md",
+      "description": "Mines user-nominated and curated TPU repositories for live unfixed bugs, vulnerabilities, and hardware traps, pins commit URLs with #L line anchors, drafts model-stumping CSAT prompts, and hardens prompts when baseline trials solve them.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-stump-grader",
+      "file": ".agents/agents/zdp-stump-grader.md",
+      "description": "Independent empirical grader that evaluates 1 to 10 baseline trials (pasted AI Studio runs or automated probes) against Expected Results and canonical CSAT guidelines, classifying each as STUMPED, PARTIALLY_SOLVED, or SOLVED.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-superintendent",
+      "file": ".agents/agents/zdp-superintendent.md",
+      "description": "Tier 6 Superintendent Reviewer performing exhaustive pre-judgment audit and full clean re-run before adversarial red-team review.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    },
+    {
+      "name": "zdp-supervisor-reviewer",
+      "file": ".agents/agents/zdp-supervisor-reviewer.md",
+      "description": "Tier 5 Supervisor Reviewer enforcing systemic flaw detection, code-to-prose consistency, hidden assumptions, and failure-mode testing.",
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "send_message"
+      ]
+    }
+  ],
+  "cli_scripts": [
+    {
+      "path": "scripts/build_golden_outputs.py",
+      "summary": "Deterministic Tracker-Ready Exporter for `golden-rubric` deliverables."
+    },
+    {
+      "path": "scripts/generate_command_guide.py",
+      "summary": "Auto-generator for `COMMAND_GUIDE.md` and `COMMAND_REGISTRY.json`."
+    },
+    {
+      "path": "scripts/lint_csat_deliverable.py",
+      "summary": "Deterministic Version 2.0 (2026-12-17) CSAT Golden Solution, Grounding & Rubric QC Linter."
+    },
+    {
+      "path": "scripts/lint_csat_prompt.py",
+      "summary": "Deterministic CSAT Prompt Authoring & Reviewing QC Linter."
+    },
+    {
+      "path": "scripts/manage_tasks.py",
+      "summary": "Safe multi-profile task manager: list, scaffold, flush outputs/tasks, and refresh context."
+    },
+    {
+      "path": "scripts/probe_baseline.py",
+      "summary": "Multi-trial baseline probe, AI Studio trials parser, nominated-repo parser, and safe task sync."
+    },
+    {
+      "path": "scripts/route_command.py",
+      "summary": "Deterministic Natural-Language Command Router for Zero-Defect Pipeline."
+    },
+    {
+      "path": "scripts/run_clean_slate_audit_cli.py",
+      "summary": "OS-Process Clean-Slate Multi-Output KPI Auditor using fresh `agy` CLI instances."
+    },
+    {
+      "path": "orchestrator/runner.py",
+      "summary": "Deterministic 9-stage Python Host Orchestrator for Google Antigravity."
+    }
+  ],
+  "intents": [
+    {
+      "id": "run_0_csat_scout",
+      "shortcut": "Run 0",
+      "title": "Autonomous CSAT Repo Scout, Multi-Trial Stumping & Auto-Hardening",
+      "workflow": "workflows/csat_scout_workflow.py",
+      "category": "Workflows (Antigravity / Jetski)",
+      "safety": "workflow_launch",
+      "description": "Auto-creates a csat-authoring task, scouts nominated + curated TPU repos, drafts prompt & repro.py, runs 2-10 isolated baseline probes (or grades pasted AI_STUDIO_TRIALS.md runs), auto-hardens if solved, and runs all 9 adversarial review layers into tracked deliverables/csat-authoring/<ID>/.",
+      "nl_examples": [
+        "Scout vllm-project/tpu-inference for a kernel optimization bug on CSAT162 and run 5 trials",
+        "Find a TPU7x vulnerability in jax-ml/jax and harden it until it stumps the model for CSAT165",
+        "Grade the 5 AI Studio runs I pasted for CSAT161 and send to all 9 reviewers if stumped",
+        "Draft a CSAT prompt for CSAT170 in manual mode so I can test it in AI Studio myself"
+      ]
+    },
+    {
+      "id": "run_1_author_verify",
+      "shortcut": "Run 1",
+      "title": "Author & Verify Deliverable (9-Stage Zero-Defect Pipeline)",
+      "workflow": "workflows/zero_defect_workflow.py",
+      "category": "Workflows (Antigravity / Jetski)",
+      "safety": "workflow_launch",
+      "description": "Runs the full 9-stage zero-defect pipeline (Author Phase A+B -> 6 Reviewer Tiers -> Blind Clean-Room Litmus -> Output Agent) across one or all tasks in a profile and mirrors verified output to deliverables/.",
+      "nl_examples": [
+        "Build the golden solution, grounding, and rubric for CSAT051",
+        "Run the 9-stage zero-defect authoring pipeline on all golden-rubric tasks",
+        "Author and verify task WS1_S06 in the orchestrator profile with fresh context",
+        "Run full authoring on CSAT201 in csat-authoring"
+      ]
+    },
+    {
+      "id": "run_2_external_review",
+      "shortcut": "Run 2",
+      "title": "Be the Reviewer (Audit External Author Submissions)",
+      "workflow": "workflows/external_review_workflow.py",
+      "category": "Workflows (Antigravity / Jetski)",
+      "safety": "workflow_launch",
+      "description": "Audits external authors' work dropped in EXTERNAL_SUBMISSION/ without rewriting it, executes all code independently, and produces a 4-tier REVIEW_PACKET_FOR_AUTHOR.md (Unconditional Approval -> Blockers).",
+      "nl_examples": [
+        "Review the external author submission for CSAT301 in csat-review",
+        "I want to be the reviewer for external golden-rubric submissions",
+        "Audit external Harbor task submissions in orchestrator and write feedback for the author"
+      ]
+    },
+    {
+      "id": "run_3_human_feedback",
+      "shortcut": "Run 3",
+      "title": "Human Reviewer Feedback Triage (Agree / Partially Agree / Disagree)",
+      "workflow": "workflows/human_feedback_workflow.py",
+      "category": "Workflows (Antigravity / Jetski)",
+      "safety": "workflow_launch",
+      "description": "Reads HUMAN_FEEDBACK.md, empirically verifies each human comment, decides AGREE / PARTIALLY_AGREE / DISAGREE with guideline proof, applies valid fixes, re-runs checks, and writes REVIEWER_RESPONSE.md.",
+      "nl_examples": [
+        "Incorporate human reviewer feedback for CSAT051 in golden-rubric",
+        "Check if we agree or disagree with the reviewer comments pasted in HUMAN_FEEDBACK.md for CSAT201",
+        "Triage all human feedback across all profiles"
+      ]
+    },
+    {
+      "id": "run_4_kpi_audit",
+      "shortcut": "Run 4",
+      "title": "Clean-Slate Blind Multi-Output KPI Audit & Gap Analysis",
+      "workflow": "workflows/clean_slate_kpi_audit.py",
+      "category": "Workflows (Antigravity / Jetski)",
+      "safety": "workflow_launch",
+      "description": "Spawns fresh blind clean-slate auditor instances per output across one or all profiles and produces 4 KPI & pillar gap-analysis tables in runs/_kpi_audit/KPI_REPORT.md.",
+      "nl_examples": [
+        "Run a clean-slate blind KPI audit on all golden-rubric outputs",
+        "Generate gap analysis and KPI tables for external csat-review submissions",
+        "Audit all generated outputs across every profile with full strictness"
+      ]
+    },
+    {
+      "id": "run_5_list",
+      "shortcut": "Run 5",
+      "title": "List Tasks & Workspace Status",
+      "workflow": "workflows/manage_workspace_workflow.py",
+      "cli": "python3 scripts/manage_tasks.py list",
+      "category": "Workspace Management (Instant CLI + Workflow)",
+      "safety": "safe_read",
+      "description": "Lists tasks, SHA-256 hashes, extra instructions, feedback flags, and delivery status.",
+      "nl_examples": [
+        "List all tasks in the workspace",
+        "Show me what tasks are in csat-authoring",
+        "Check task status for golden-rubric"
+      ]
+    },
+    {
+      "id": "run_5_profiles",
+      "shortcut": "Run 5 profiles",
+      "title": "List All Configured Profiles",
+      "workflow": "workflows/manage_workspace_workflow.py",
+      "cli": "python3 scripts/manage_tasks.py profiles",
+      "category": "Workspace Management (Instant CLI + Workflow)",
+      "safety": "safe_read",
+      "description": "Lists every configured profile under profiles/, its guidelines hash, linter, and task count.",
+      "nl_examples": [
+        "Show all configured profiles",
+        "Which guideline profiles exist in this repo?"
+      ]
+    },
+    {
+      "id": "run_6_refresh",
+      "shortcut": "Run 6",
+      "title": "Refresh Context & Rebuild Guideline Manifest",
+      "workflow": "workflows/manage_workspace_workflow.py",
+      "cli": "python3 scripts/manage_tasks.py refresh-context --clear-postmortems",
+      "category": "Workspace Management (Instant CLI + Workflow)",
+      "safety": "safe_write_output",
+      "description": "Clears stale cleanroom staging, hook logs, and old post-mortems, and re-hashes all GUIDELINES.md files.",
+      "nl_examples": [
+        "Refresh context everywhere and clear stale post-mortems",
+        "Reload guidelines for csat-authoring after I updated GUIDELINES.md"
+      ]
+    },
+    {
+      "id": "run_7_flush_outputs",
+      "shortcut": "Run 7",
+      "title": "Flush Generated Outputs (Keeps TASK.md & GUIDELINES.md)",
+      "workflow": "workflows/manage_workspace_workflow.py",
+      "cli": "python3 scripts/manage_tasks.py flush-outputs",
+      "category": "Workspace Management (Instant CLI + Workflow)",
+      "safety": "destructive_confirm",
+      "description": "Deletes generated outputs under runs/ for specific task(s) or all tasks while preserving TASK.md and GUIDELINES.md.",
+      "nl_examples": [
+        "Flush generated outputs for CSAT051 in golden-rubric",
+        "Preview flushing all outputs in csat-authoring without deleting anything",
+        "Clear old run outputs for WS1_S06 in orchestrator"
+      ]
+    },
+    {
+      "id": "run_7_flush_task",
+      "shortcut": "Run 7 task",
+      "title": "Delete Specific Task Folder(s) & Outputs",
+      "workflow": "workflows/manage_workspace_workflow.py",
+      "cli": "python3 scripts/manage_tasks.py flush-task",
+      "category": "Workspace Management (Instant CLI + Workflow)",
+      "safety": "destructive_confirm",
+      "description": "Removes specified task folder(s) under profiles/<profile>/tasks/ AND their runs/ outputs.",
+      "nl_examples": [
+        "Delete task CSAT099 from csat-authoring",
+        "Remove task folder WS1_S06 from orchestrator"
+      ]
+    },
+    {
+      "id": "run_7_flush_state",
+      "shortcut": "Run 7 state",
+      "title": "Flush Scorecards, Post-Mortems & Clean-Room State",
+      "workflow": "workflows/manage_workspace_workflow.py",
+      "cli": "python3 scripts/manage_tasks.py flush-state",
+      "category": "Workspace Management (Instant CLI + Workflow)",
+      "safety": "destructive_confirm",
+      "description": "Clears scorecards, post-mortems, hook logs, and cleanroom_audit/ staging.",
+      "nl_examples": [
+        "Clear all scorecards and post-mortems",
+        "Flush pipeline state"
+      ]
+    },
+    {
+      "id": "run_7_reset_all",
+      "shortcut": "Run 7 reset",
+      "title": "Reset All Runs & State (Keeps Guidelines & Tasks)",
+      "workflow": "workflows/manage_workspace_workflow.py",
+      "cli": "python3 scripts/manage_tasks.py reset-all",
+      "category": "Workspace Management (Instant CLI + Workflow)",
+      "safety": "destructive_confirm",
+      "description": "Wipes all runs/, state/, cleanroom_audit/, and hook logs across profiles while protecting GUIDELINES.md and tasks/.",
+      "nl_examples": [
+        "Reset all outputs and state across the whole repo",
+        "Preview reset all without deleting"
+      ]
+    },
+    {
+      "id": "run_8_new_task",
+      "shortcut": "Run 8",
+      "title": "Create New Task Folder(s) From Profile Template",
+      "workflow": "workflows/manage_workspace_workflow.py",
+      "cli": "python3 scripts/manage_tasks.py new",
+      "category": "Workspace Management (Instant CLI + Workflow)",
+      "safety": "safe_write_output",
+      "description": "Scaffolds new task folder(s) with TASK.md, EXTRA_INSTRUCTIONS.md, HUMAN_FEEDBACK.md, EXTERNAL_SUBMISSION/ (and AI_STUDIO_TRIALS.md for csat-authoring).",
+      "nl_examples": [
+        "Create new task CSAT205 in csat-authoring",
+        "Scaffold tasks CSAT301 and CSAT302 in csat-review",
+        "Add new Harbor task WS1_S06 to orchestrator"
+      ]
+    },
+    {
+      "id": "cli_build_golden_exports",
+      "shortcut": "CLI",
+      "title": "Build Pure-ASCII Golden Exports (golden_solution.txt, score_summary.txt, tracker_aggregate.md, tracker_row.tsv)",
+      "cli": "python3 scripts/build_golden_outputs.py",
+      "category": "Standalone CLI Tools & Linters",
+      "safety": "safe_write_output",
+      "description": "Generates the 4 pure-ASCII, zero-LaTeX copy-paste files for a golden-rubric deliverable.",
+      "nl_examples": [
+        "Build the pure-ASCII golden solution, score summary, and tracker aggregate files for CSAT051",
+        "Export tracker row TSV for CSAT051"
+      ]
+    },
+    {
+      "id": "cli_lint_deliverable",
+      "shortcut": "CLI",
+      "title": "Run Deterministic Profile QC Linter",
+      "cli": "python3 profiles/<profile>/lint.py",
+      "category": "Standalone CLI Tools & Linters",
+      "safety": "safe_read",
+      "description": "Runs machine-verifiable guideline lint checks on a deliverable folder and returns pass/fail JSON.",
+      "nl_examples": [
+        "Lint deliverables/golden-rubric/CSAT051/deliverable",
+        "Validate CSAT051 deliverable against golden-rubric guidelines",
+        "Run the csat-authoring linter on deliverables/csat-authoring/CSAT161/deliverable"
+      ]
+    },
+    {
+      "id": "cli_parse_trials",
+      "shortcut": "CLI",
+      "title": "Parse Pasted AI Studio Multi-Trial Log",
+      "cli": "python3 scripts/probe_baseline.py parse-trials",
+      "category": "Standalone CLI Tools & Linters",
+      "safety": "safe_read",
+      "description": "Parses Trial 1..10 from AI_STUDIO_TRIALS.md into clean structured JSON.",
+      "nl_examples": [
+        "Parse the AI Studio trials pasted for CSAT161",
+        "Inspect trials in profiles/csat-authoring/tasks/CSAT161/AI_STUDIO_TRIALS.md"
+      ]
+    },
+    {
+      "id": "cli_nominated_repos",
+      "shortcut": "CLI",
+      "title": "Show Merged Nominated Repos + TPU Catalog Priority List",
+      "cli": "python3 scripts/probe_baseline.py nominated-repos",
+      "category": "Standalone CLI Tools & Linters",
+      "safety": "safe_read",
+      "description": "Shows the exact prioritized repo list (inline -> custom nominated -> built-in TPU catalog).",
+      "nl_examples": [
+        "Show my nominated repos list",
+        "List nominated repos including huggingface/transformers"
+      ]
+    },
+    {
+      "id": "cli_agy_runner",
+      "shortcut": "CLI",
+      "title": "Run Headless Antigravity CLI 9-Stage Pipeline (--mode agy-cli)",
+      "cli": "python3 -m orchestrator.runner --mode agy-cli",
+      "category": "Headless Orchestrator & Testing",
+      "safety": "workflow_launch",
+      "description": "Spawns OS-isolated `agy -p` subprocesses per stage with fail-closed hooks and optional `--docker-litmus`.",
+      "nl_examples": [
+        "Run the headless agy CLI pipeline on CSAT051 with docker litmus",
+        "Launch orchestrator runner in agy-cli mode"
+      ]
+    },
+    {
+      "id": "cli_dry_run",
+      "shortcut": "CLI",
+      "title": "Run Local 9-Stage Smoke-Test Dry Run",
+      "cli": "python3 -m orchestrator.runner --mode dry-run",
+      "category": "Headless Orchestrator & Testing",
+      "safety": "safe_write_output",
+      "description": "Executes the full 9-stage deterministic smoke test locally (including defect catch, penalty, and fix).",
+      "nl_examples": [
+        "Run a local smoke test dry run of the 9-stage pipeline",
+        "Test the orchestrator runner in dry-run mode"
+      ]
+    },
+    {
+      "id": "cli_clean_slate_audit_os",
+      "shortcut": "CLI",
+      "title": "Run OS-Isolated Clean-Slate `agy` KPI Audit CLI",
+      "cli": "python3 scripts/run_clean_slate_audit_cli.py",
+      "category": "Headless Orchestrator & Testing",
+      "safety": "workflow_launch",
+      "description": "Spawns separate OS-sandboxed `agy` clean-room processes outside the repo and builds KPI tables.",
+      "nl_examples": [
+        "Run the OS-isolated clean-slate agy CLI audit across all outputs",
+        "Run run_clean_slate_audit_cli on external submissions"
+      ]
+    },
+    {
+      "id": "cli_run_tests",
+      "shortcut": "CLI",
+      "title": "Run Complete Repository Unit Test Suite",
+      "cli": "python3 -m unittest discover -s tests -v",
+      "category": "Headless Orchestrator & Testing",
+      "safety": "safe_read",
+      "description": "Runs all unit, AST, linter, hook, profile, and E2E tests.",
+      "nl_examples": [
+        "Run all unit tests in the repo",
+        "Verify the repository test suite passes"
+      ]
+    },
+    {
+      "id": "cli_update_command_guide",
+      "shortcut": "CLI",
+      "title": "Regenerate & Sync COMMAND_GUIDE.md + COMMAND_REGISTRY.json",
+      "cli": "python3 scripts/generate_command_guide.py",
+      "category": "Command Guide & GitHub Auto-Sync",
+      "safety": "safe_write_output",
+      "description": "Re-scans all workflows, profiles, scripts, and subagents and updates COMMAND_GUIDE.md + COMMAND_REGISTRY.json.",
+      "nl_examples": [
+        "Update the command guide and command registry",
+        "Regenerate COMMAND_GUIDE.md so it reflects the latest repo changes",
+        "Check if COMMAND_GUIDE.md is up to date"
+      ]
+    }
+  ],
+  "natural_language_examples": [
+    {
+      "say": "Scout vllm-project/tpu-inference for a kernel optimization bug on CSAT162 and run 5 trials",
+      "intent_id": "run_0_csat_scout",
+      "shortcut": "Run 0",
+      "confidence": "high",
+      "antigravity_command": "/run-workflow Run 0 CSAT162 repos=\"vllm-project/tpu-inference\" category=\"Kernel optimization\" runs=5",
+      "cli_command": "python3 scripts/probe_baseline.py nominated-repos --file profiles/csat-authoring/NOMINATED_REPOS.md --inline vllm-project/tpu-inference"
+    },
+    {
+      "say": "Draft a CSAT prompt for CSAT170 in manual mode so I can test it in AI Studio",
+      "intent_id": "run_0_csat_scout",
+      "shortcut": "Run 0",
+      "confidence": "high",
+      "antigravity_command": "/run-workflow Run 0 CSAT170 manual",
+      "cli_command": "python3 scripts/probe_baseline.py nominated-repos --file profiles/csat-authoring/NOMINATED_REPOS.md"
+    },
+    {
+      "say": "Build the golden solution and rubric for CSAT051",
+      "intent_id": "run_1_author_verify",
+      "shortcut": "Run 1",
+      "confidence": "high",
+      "antigravity_command": "/run-workflow Run 1 golden-rubric CSAT051",
+      "cli_command": "python3 -m orchestrator.runner --mode agy-cli --guidelines profiles/golden-rubric/GUIDELINES.md --task profiles/golden-rubric/tasks/CSAT051/TASK.md"
+    },
+    {
+      "say": "Author and verify all tasks in orchestrator with fresh context",
+      "intent_id": "run_1_author_verify",
+      "shortcut": "Run 1",
+      "confidence": "high",
+      "antigravity_command": "/run-workflow Run 1 orchestrator fresh",
+      "cli_command": "python3 -m orchestrator.runner --mode agy-cli --guidelines profiles/orchestrator/GUIDELINES.md --task profiles/orchestrator/tasks/<TASK_ID>/TASK.md"
+    },
+    {
+      "say": "Review the external author submission for CSAT301 in csat-review",
+      "intent_id": "run_2_external_review",
+      "shortcut": "Run 2",
+      "confidence": "high",
+      "antigravity_command": "/run-workflow Run 2 csat-review CSAT301",
+      "cli_command": "python3 scripts/manage_tasks.py --profile csat-review list"
+    },
+    {
+      "say": "Triage the human feedback I pasted on CSAT051",
+      "intent_id": "run_3_human_feedback",
+      "shortcut": "Run 3",
+      "confidence": "high",
+      "antigravity_command": "/run-workflow Run 3 golden-rubric CSAT051",
+      "cli_command": "python3 scripts/manage_tasks.py --profile golden-rubric list"
+    },
+    {
+      "say": "Run a clean-slate blind KPI audit on external csat-review submissions",
+      "intent_id": "run_4_kpi_audit",
+      "shortcut": "Run 4",
+      "confidence": "medium",
+      "antigravity_command": "/run-workflow Run 4 csat-review external",
+      "cli_command": "python3 scripts/run_clean_slate_audit_cli.py --source external"
+    },
+    {
+      "say": "List all configured profiles",
+      "intent_id": "run_5_profiles",
+      "shortcut": "Run 5 profiles",
+      "confidence": "high",
+      "antigravity_command": "Run 5 profiles",
+      "cli_command": "python3 scripts/manage_tasks.py profiles"
+    },
+    {
+      "say": "Show all tasks in csat-authoring",
+      "intent_id": "run_5_list",
+      "shortcut": "Run 5",
+      "confidence": "high",
+      "antigravity_command": "Run 5 csat-authoring",
+      "cli_command": "python3 scripts/manage_tasks.py --profile csat-authoring list"
+    },
+    {
+      "say": "Refresh context everywhere and clear stale post-mortems",
+      "intent_id": "run_6_refresh",
+      "shortcut": "Run 6",
+      "confidence": "high",
+      "antigravity_command": "Run 6",
+      "cli_command": "python3 scripts/manage_tasks.py refresh-context --clear-postmortems"
+    },
+    {
+      "say": "Preview flushing old outputs for CSAT051 in golden-rubric",
+      "intent_id": "run_7_flush_outputs",
+      "shortcut": "Run 7",
+      "confidence": "high",
+      "antigravity_command": "Run 7 preview golden-rubric CSAT051",
+      "cli_command": "python3 scripts/manage_tasks.py --profile golden-rubric --dry-run flush-outputs CSAT051"
+    },
+    {
+      "say": "Create new tasks CSAT201 and CSAT202 in csat-authoring",
+      "intent_id": "run_8_new_task",
+      "shortcut": "Run 8",
+      "confidence": "high",
+      "antigravity_command": "Run 8 csat-authoring CSAT201,CSAT202",
+      "cli_command": "python3 scripts/manage_tasks.py --profile csat-authoring new CSAT201 CSAT202"
+    },
+    {
+      "say": "Export pure-ASCII golden solution and tracker row for CSAT051",
+      "intent_id": "cli_build_golden_exports",
+      "shortcut": "CLI",
+      "confidence": "high",
+      "antigravity_command": "python3 scripts/build_golden_outputs.py profiles/golden-rubric/tasks/CSAT051/TASK.md deliverables/golden-rubric/CSAT051/deliverable",
+      "cli_command": "python3 scripts/build_golden_outputs.py profiles/golden-rubric/tasks/CSAT051/TASK.md deliverables/golden-rubric/CSAT051/deliverable"
+    },
+    {
+      "say": "Lint deliverables/golden-rubric/CSAT051/deliverable",
+      "intent_id": "cli_lint_deliverable",
+      "shortcut": "CLI",
+      "confidence": "high",
+      "antigravity_command": "python3 profiles/golden-rubric/lint.py --require-export-files deliverables/golden-rubric/CSAT051/deliverable",
+      "cli_command": "python3 profiles/golden-rubric/lint.py --require-export-files deliverables/golden-rubric/CSAT051/deliverable"
+    },
+    {
+      "say": "Run headless agy-cli pipeline on CSAT051 with docker litmus",
+      "intent_id": "cli_agy_runner",
+      "shortcut": "CLI",
+      "confidence": "high",
+      "antigravity_command": "python3 -m orchestrator.runner --mode agy-cli --docker-litmus --guidelines profiles/golden-rubric/GUIDELINES.md --task profiles/golden-rubric/tasks/CSAT051/TASK.md",
+      "cli_command": "python3 -m orchestrator.runner --mode agy-cli --docker-litmus --guidelines profiles/golden-rubric/GUIDELINES.md --task profiles/golden-rubric/tasks/CSAT051/TASK.md"
+    },
+    {
+      "say": "Run all unit tests in the repo",
+      "intent_id": "cli_run_tests",
+      "shortcut": "CLI",
+      "confidence": "high",
+      "antigravity_command": "python3 -m unittest discover -s tests -v",
+      "cli_command": "python3 -m unittest discover -s tests -v"
+    },
+    {
+      "say": "Update the command guide",
+      "intent_id": "cli_update_command_guide",
+      "shortcut": "CLI",
+      "confidence": "high",
+      "antigravity_command": "python3 scripts/generate_command_guide.py",
+      "cli_command": "python3 scripts/generate_command_guide.py"
+    }
+  ]
+}

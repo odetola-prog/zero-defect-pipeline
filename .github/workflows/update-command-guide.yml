@@ -1,0 +1,66 @@
+name: Auto-Update Command Guide & Verify Suite
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "workflows/**"
+      - "scripts/**"
+      - "profiles/**"
+      - ".agents/**"
+      - "orchestrator/**"
+      - "AGENTS.md"
+      - "GEMINI.md"
+      - "SHORTCUTS.md"
+      - ".github/workflows/update-command-guide.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: command-guide-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-command-guide:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install repository dependencies
+        run: python3 -m pip install --no-cache-dir -e .
+
+      - name: Regenerate COMMAND_GUIDE.md and COMMAND_REGISTRY.json (on push / manual trigger)
+        if: github.event_name != 'pull_request'
+        run: python3 scripts/generate_command_guide.py
+
+      - name: Verify COMMAND_GUIDE.md freshness (on pull requests)
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/generate_command_guide.py --check
+
+      - name: Run full repository verification test suite
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Commit & push updated Command Guide to main if changed
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ -n "$(git status --porcelain COMMAND_GUIDE.md COMMAND_REGISTRY.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add COMMAND_GUIDE.md COMMAND_REGISTRY.json
+            git commit -m "chore: auto-update COMMAND_GUIDE.md and COMMAND_REGISTRY.json [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "COMMAND_GUIDE.md and COMMAND_REGISTRY.json are already up to date."
+          fi

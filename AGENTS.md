@@ -10,3 +10,10 @@ This repository implements a deterministic 9-stage adversarial verification pipe
 4. **100% Self-Contained Deliverables:** Include complete setup instructions, declared dependencies, code, tests, and explanations with zero hidden environment assumptions.
 5. **Evidence-Backed Reviews Only:** Never invent stylistic nitpicks; every reported defect must cite an exact `GUIDELINES.md` clause or reproducible execution failure with a verbatim quote and tool call ID.
 6. **Immutability During Review:** Reviewers (Tiers 2–8) must never modify `candidate/`, `GUIDELINES.md`, or `TASK.md`. Place all temporary harnesses and test artifacts inside `scratch/`.
+
+## Natural-Language Command Dispatch & Auto-Synced Command Guide
+
+- **Comprehensive Command Guide:** [`COMMAND_GUIDE.md`](COMMAND_GUIDE.md) (machine-readable: [`COMMAND_REGISTRY.json`](COMMAND_REGISTRY.json), 1-page cheat sheet: [`SHORTCUTS.md`](SHORTCUTS.md)).
+- **Natural-Language Routing:** When the user writes what they want in plain English on Antigravity, Jetski, Gemini, or CLI, run `python3 scripts/route_command.py --json "<user request>"` to deterministically select the exact workflow (`Run 0`–`Run 8`) or CLI command before acting.
+- **Always Keep Commands Updated:** After adding or modifying any workflow, script, profile, or subagent, run `python3 scripts/generate_command_guide.py` (and `python3 -m unittest discover -s tests -v`) so `COMMAND_GUIDE.md` and `COMMAND_REGISTRY.json` stay 100% in sync with GitHub.
+
