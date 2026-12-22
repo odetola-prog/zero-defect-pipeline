@@ -1,5 +1,5 @@
 {
-  "inventory_fingerprint": "1849f86195de",
+  "inventory_fingerprint": "44d6c73dc83e",
   "schema_version": "1.0",
   "repository": "odetola-prog/zero-defect-pipeline",
   "generator": "scripts/generate_command_guide.py",
@@ -395,6 +395,10 @@
       "summary": "Deterministic CSAT Prompt Authoring & Reviewing QC Linter."
     },
     {
+      "path": "scripts/lint_no_ai_slop.py",
+      "summary": "Deterministic Anti-AI-Slop and Clean-Prose Linter."
+    },
+    {
       "path": "scripts/manage_tasks.py",
       "summary": "Safe multi-profile task manager: list, scaffold, flush outputs/tasks, and refresh context."
     },
@@ -623,11 +627,25 @@
       "cli": "python3 profiles/<profile>/lint.py",
       "category": "Standalone CLI Tools & Linters",
       "safety": "safe_read",
-      "description": "Runs machine-verifiable guideline lint checks on a deliverable folder and returns pass/fail JSON.",
+      "description": "Runs machine-verifiable guideline and anti-AI-slop lint checks on a deliverable folder and returns pass/fail JSON.",
       "nl_examples": [
         "Lint deliverables/golden-rubric/CSAT051/deliverable",
         "Validate CSAT051 deliverable against golden-rubric guidelines",
         "Run the csat-authoring linter on deliverables/csat-authoring/CSAT161/deliverable"
+      ]
+    },
+    {
+      "id": "cli_lint_no_ai_slop",
+      "shortcut": "CLI",
+      "title": "Check Deliverables for AI Slop, Em Dashes, and Banned Prose Patterns",
+      "cli": "python3 scripts/lint_no_ai_slop.py",
+      "category": "Standalone CLI Tools & Linters",
+      "safety": "safe_read",
+      "description": "Scans authored Markdown and text prose for em dashes, prose semicolons, arrows, stock contrast formulas, and AI buzzword filler.",
+      "nl_examples": [
+        "Check CSAT051 for AI slop and em dashes",
+        "Lint deliverables/golden-rubric/CSAT051/deliverable for AI slop",
+        "Scan COMMAND_GUIDE.md for em dashes or banned prose patterns"
       ]
     },
     {
@@ -835,6 +853,14 @@
       "confidence": "high",
       "antigravity_command": "python3 profiles/golden-rubric/lint.py --require-export-files deliverables/golden-rubric/CSAT051/deliverable",
       "cli_command": "python3 profiles/golden-rubric/lint.py --require-export-files deliverables/golden-rubric/CSAT051/deliverable"
+    },
+    {
+      "say": "Check CSAT051 for AI slop and em dashes",
+      "intent_id": "cli_lint_no_ai_slop",
+      "shortcut": "CLI",
+      "confidence": "high",
+      "antigravity_command": "python3 scripts/lint_no_ai_slop.py deliverables/golden-rubric/CSAT051/deliverable",
+      "cli_command": "python3 scripts/lint_no_ai_slop.py deliverables/golden-rubric/CSAT051/deliverable"
     },
     {
       "say": "Run headless agy-cli pipeline on CSAT051 with docker litmus",

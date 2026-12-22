@@ -253,11 +253,25 @@ INTENT_CATALOG: list[dict[str, Any]] = [
         "cli": "python3 profiles/<profile>/lint.py",
         "category": "Standalone CLI Tools & Linters",
         "safety": "safe_read",
-        "description": "Runs machine-verifiable guideline lint checks on a deliverable folder and returns pass/fail JSON.",
+        "description": "Runs machine-verifiable guideline and anti-AI-slop lint checks on a deliverable folder and returns pass/fail JSON.",
         "nl_examples": [
             "Lint deliverables/golden-rubric/CSAT051/deliverable",
             "Validate CSAT051 deliverable against golden-rubric guidelines",
             "Run the csat-authoring linter on deliverables/csat-authoring/CSAT161/deliverable",
+        ],
+    },
+    {
+        "id": "cli_lint_no_ai_slop",
+        "shortcut": "CLI",
+        "title": "Check Deliverables for AI Slop, Em Dashes, and Banned Prose Patterns",
+        "cli": "python3 scripts/lint_no_ai_slop.py",
+        "category": "Standalone CLI Tools & Linters",
+        "safety": "safe_read",
+        "description": "Scans authored Markdown and text prose for em dashes, prose semicolons, arrows, stock contrast formulas, and AI buzzword filler.",
+        "nl_examples": [
+            "Check CSAT051 for AI slop and em dashes",
+            "Lint deliverables/golden-rubric/CSAT051/deliverable for AI slop",
+            "Scan COMMAND_GUIDE.md for em dashes or banned prose patterns",
         ],
     },
     {
@@ -538,11 +552,14 @@ def _extract_entities(text: str, repo_root: Path) -> dict[str, Any]:
     elif re.search(r"\b(both|all outputs|final and external)\b", lower):
         kpi_source = "all"
 
+    root_files = re.findall(r"(?<![A-Za-z0-9_/-])([A-Za-z0-9_.-]+\.(?:md|txt))\b", text)
+
     return {
         "profile": profile,
         "task_ids": task_ids,
         "repos": repos,
         "local_paths": local_paths,
+        "root_files": root_files,
         "category": category,
         "subcategory": subcategory,
         "probe_runs": probe_runs,
@@ -612,11 +629,15 @@ def _score_intents(text: str, ent: dict[str, Any]) -> list[tuple[float, str]]:
     if any(k in lower for k in ("pure ascii", "pure-ascii", "golden_solution.txt", "score_summary.txt", "tracker_aggregate", "tracker aggregate", "tracker_row", "tracker row", "tracker tsv", "export golden", "build golden output", "build_golden_outputs")):
         bump("cli_build_golden_exports", 10.0)
 
+    # --- Anti-AI-Slop Prose Linter ---
+    if any(k in lower for k in ("ai slop", "ai-slop", "no-slop", "em dash", "em-dash", "em dashes", "lint_no_ai_slop", "banned prose", "slop check")):
+        bump("cli_lint_no_ai_slop", 13.0)
+
     # --- Linter ---
     if (
         re.search(r"\b(lint|linter|lint\.py|validate deliverable|qc check|check deliverable)\b", lower)
         or re.search(r"\bvalidate\b.{0,35}\bdeliverables?\b", lower)
-    ):
+    ) and not any(k in lower for k in ("ai slop", "ai-slop", "no-slop", "em dash", "em-dash", "em dashes", "lint_no_ai_slop")):
         bump("cli_lint_deliverable", 9.5)
 
     # --- Probe baseline helpers ---
@@ -955,6 +976,17 @@ def _build_commands(intent_id: str, ent: dict[str, Any], repo_root: Path) -> dic
             break
         extra_flag = " --require-export-files" if target_prof == "golden-rubric" else ""
         cli_cmd = f"python3 profiles/{target_prof}/lint.py{extra_flag} {shlex.quote(target_dir)}"
+        antigravity_cmd = cli_cmd
+
+    elif intent_id == "cli_lint_no_ai_slop":
+        target_prof = prof if prof and prof != "all" else "golden-rubric"
+        tid = first_tid or "CSAT051"
+        target_path = f"deliverables/{target_prof}/{tid}/deliverable"
+        if ent["local_paths"]:
+            target_path = ent["local_paths"][0]
+        elif ent.get("root_files"):
+            target_path = ent["root_files"][0]
+        cli_cmd = f"python3 scripts/lint_no_ai_slop.py {shlex.quote(target_path)}"
         antigravity_cmd = cli_cmd
 
     elif intent_id == "cli_parse_trials":

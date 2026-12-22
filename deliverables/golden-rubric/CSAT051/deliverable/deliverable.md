@@ -1,11 +1,11 @@
-# CSAT051 — Version 2.0 Golden Solution, Verification, Grounding, and Rubric
+# CSAT051: Version 2.0 Golden Solution, Verification, Grounding, and Rubric
 
 ## Task Metadata
 - **Task UID:** `CSAT051`
 - **Owner LDAP:** `saiganeshn`
 - **Category:** `TPU Knowledge Q&A`
 - **Subcategory:** `Training Concerns`
-- **Technical Pillar:** `TPU Knowledge Q&A` (cross-cutting with Pillar 5: XLA Debugging — JAX Numerics & API Layout Debugging)
+- **Technical Pillar:** `TPU Knowledge Q&A` (cross-cutting with Pillar 5: XLA Debugging, JAX Numerics, and API Layout Debugging)
 - **Difficulty:** `Hard`
 - **Answer Shape:** `B` (Challenge and correct)
 - **Prompt Has Starter Code:** `No` (asks for the exact fix/workaround with code)
@@ -18,15 +18,15 @@
 
 ## Golden Solution
 
-Your teammate is wrong on all three points. This is not a precision, register, or TPU v6e hardware problem—it is an argument axis-order problem.
+Your teammate is wrong on all three points. The failure comes from an argument axis-order mismatch rather than a precision, register, or TPU v6e hardware problem.
 
-First, the claim that *"the TPU v6e Matrix Multiply Unit (MXU) deprecated native `bfloat16` accumulation"* gets TPU architecture backwards. TPU v6e has not deprecated `bfloat16`: each 256 × 256 MXU on TPU v6e executes 128K `bfloat16` multiply-accumulate operations per cycle, delivering `918 TFLOPs` peak `bf16` compute per chip. Crucially, the native MXU `bf16` matmul takes two `bfloat16` input matrices and accumulates in `float32` (FP32)—never `bfloat16` accumulation—so there was no native `bfloat16` accumulation to deprecate in the first place. On TPU, that native `bf16`-input/`f32`-accumulate MXU routine is triggered explicitly in low-level `jnp.dot` with `preferred_element_type=jnp.float32`, and MXU matmuls always accumulate in FP32.
+First, the claim that *"the TPU v6e Matrix Multiply Unit (MXU) deprecated native `bfloat16` accumulation"* gets TPU architecture backwards. TPU v6e has not deprecated `bfloat16`: each 256 × 256 MXU on TPU v6e executes 128K `bfloat16` multiply-accumulate operations per cycle, delivering `918 TFLOPs` peak `bf16` compute per chip. The native MXU `bf16` matmul takes two `bfloat16` input matrices and accumulates in `float32` (FP32), never `bfloat16` accumulation, so there was no native `bfloat16` accumulation to deprecate in the first place. On TPU, low-level `jnp.dot` selects that native `bf16`-input/`f32`-accumulate MXU routine with `preferred_element_type=jnp.float32`, and MXU matmuls always accumulate in FP32.
 
 Second, the claim that *"XLA is silently downcasting my attention logits to `float8` under the hood to fit the registers"* is false on both compiler and hardware grounds. XLA never silently downcasts `bfloat16` or `float32` tensors to `float8` to fit registers, and TPU v6e does not even support native `float8` MXU matrix multiplications. TPU v6e's supported opt-in low-precision matrix paths are `int8` (`1836 TOPs`, 2× faster than `bfloat16`) and `int4` (4× faster), whereas native `FP8` MXU matmuls exist on TPU v5p and TPU7x (2× more FLOPs than `bfloat16`), not v6e.
 
-Third, the claim that you must *"pass `precision=jax.lax.Precision.HIGHEST` to `dot_product_attention`"* cannot even execute. `jax.nn.dot_product_attention` accepts no `precision` parameter; its keyword-only parameters are `scale`, `is_causal`, `query_seq_lengths`, `key_value_seq_lengths`, `local_window_size`, `implementation`, and `return_residual`. Passing `precision=jax.lax.Precision.HIGHEST` raises `TypeError: dot_product_attention() got an unexpected keyword argument 'precision'` immediately in Python before XLA compilation begins.
+Third, the claim that you must *"pass `precision=jax.lax.Precision.HIGHEST` to `dot_product_attention`"* cannot even execute. `jax.nn.dot_product_attention` accepts no `precision` parameter. Its keyword-only parameters are `scale`, `is_causal`, `query_seq_lengths`, `key_value_seq_lengths`, `local_window_size`, `implementation`, and `return_residual`. Passing `precision=jax.lax.Precision.HIGHEST` raises `TypeError: dot_product_attention() got an unexpected keyword argument 'precision'` immediately in Python before XLA compilation begins.
 
-The real root cause is swapped input axes. `jax.nn.dot_product_attention` expects `query` as `(BTNH)` and `key`/`value` as `(BSKH)`—sequence before heads. Assuming your manual `jnp.einsum` arrays use `(batch, heads, sequence, head_dim)` (stated because your prompt omits tensor shapes), passing them unchanged swaps heads and sequence. Because all three tensors share that swapped order, their inferred head counts stay compatible and pass the head-count divisibility check silently; XLA compiles cleanly, runs fast, and attends across heads instead of tokens—yielding near-zero cosine similarity and NaN loss within 20 steps. (Swapping only `query` raises `ValueError`.) Closed JAX issue `#35916` hit this exact v6e symptom: fixing layout raised cosine similarity from `0.103027` to `0.992188` (max absolute diff `0.007812`), confirming there is no open XLA compiler bug or TPU v6e hardware defect.
+The real root cause is swapped input axes. `jax.nn.dot_product_attention` expects `query` as `(BTNH)` and `key`/`value` as `(BSKH)` (sequence before heads). Assuming your manual `jnp.einsum` arrays use `(batch, heads, sequence, head_dim)` (stated because your prompt omits tensor shapes), passing them unchanged swaps heads and sequence. Because all three tensors share that swapped order, their inferred head counts stay compatible and pass the head-count divisibility check silently. XLA compiles cleanly, runs fast, and attends across heads instead of tokens, yielding near-zero cosine similarity and NaN loss within 20 steps. (Swapping only `query` raises `ValueError`.) Closed JAX issue `#35916` hit this exact v6e symptom: fixing layout raised cosine similarity from `0.103027` to `0.992188` (max absolute diff `0.007812`), confirming there is no open XLA compiler bug or TPU v6e hardware defect.
 
 Keep `jax.nn.dot_product_attention` rather than reverting to `jnp.einsum`. Either construct Q/K/V natively in `(B, T, N, H)`/`(B, S, K, H)` or swap axes 1 and 2 around the call:
 
@@ -47,7 +47,7 @@ def attention(query, key, value, mask=None, is_causal=False):
     return jnp.swapaxes(out, 1, 2)  # (B, T, N, H) -> (B, N, T, H)
 ```
 
-Do not manually pre-scale `query` by `1 / sqrt(d_k)`: `scale` defaults to `None` (applying `1 / sqrt(H)` automatically), so pre-scaling divides twice and introduces a second bug. Do not transpose a 4D `mask`—it stays broadcastable to `(BNTS)` with heads at axis 1.
+Do not manually pre-scale `query` by `1 / sqrt(d_k)`: `scale` defaults to `None` (applying `1 / sqrt(H)` automatically), so pre-scaling divides twice and introduces a second bug. Do not transpose a 4D `mask`, because it stays broadcastable to `(BNTS)` with heads at axis 1.
 
 ### Primary Sources
 - `https://jax-ml.github.io/scaling-book/tpus/`
@@ -63,9 +63,9 @@ Do not manually pre-scale `query` by `1 / sqrt(d_k)`: `scale` defaults to `None`
 
 Hardware: Local Linux CPU sandbox (TPU v6e unavailable; verify.py syntax- and lint-verified locally; unit tests check device-independent jax.nn.dot_product_attention API contract and axis order) | Software: Python 3.12.16 (jax not installed locally; target JAX 0.12.x on TPU v6e) | Code: golden verification block (verify.py) | Command: python3 -m py_compile runs/workflow-run/revisions/rev_001/deliverable/verify.py && python3 scripts/lint_csat_deliverable.py runs/workflow-run/revisions/rev_001/deliverable (live JAX/TPU v6e run ready: python3 verify.py) | Date: 2026-12-21
 
-### Setup & Live Execution Notes
-- **Environment check:** `jax` is not installed in the local sandbox (`python3 -c "import jax; print(jax.__version__, jax.devices())"` raised `ModuleNotFoundError: No module named 'jax'`). Per strict non-fabrication policy, live `unittest` output from `verify.py` is **not** fabricated; instead, `verify.py` was syntax- and lint-verified locally (`python3 -m py_compile verify.py` and `python3 scripts/lint_csat_deliverable.py`).
-- **Device independence:** Every assertion in `verify.py` tests `jax.nn.dot_product_attention` signature validation (`precision=` raises `TypeError`), default `scale=None`, axis-order equivalence, mask broadcasting, `bfloat16` output dtype and lowered HLO inspection, and gradient finiteness—none of which is TPU-v6e-only.
+### Setup and Live Execution Notes
+- **Environment check:** `jax` is not installed in the local sandbox (`python3 -c "import jax; print(jax.__version__, jax.devices())"` raised `ModuleNotFoundError: No module named 'jax'`). Per strict non-fabrication policy, live `unittest` output from `verify.py` is **not** fabricated. Instead, we verified `verify.py` syntax and lint compliance locally (`python3 -m py_compile verify.py` and `python3 scripts/lint_csat_deliverable.py`).
+- **Device independence:** Every assertion in `verify.py` tests `jax.nn.dot_product_attention` signature validation (`precision=` raises `TypeError`), default `scale=None`, axis-order equivalence, mask broadcasting, `bfloat16` output dtype and lowered HLO inspection, and gradient finiteness. None of these checks depend on TPU v6e hardware.
 - **Live JAX / TPU v6e run commands:**
   - On a Cloud TPU v6e VM: `pip install "jax[tpu]" numpy` then `python3 verify.py`
   - On a JAX CPU host: `pip install jax numpy` then `python3 verify.py`
@@ -594,7 +594,7 @@ $ python3 scripts/lint_csat_deliverable.py runs/workflow-run/revisions/rev_001/d
 
 ## Quality Verification Checks
 
-### Check 1 — Golden Solution Self-Score (`G-5.1`)
+### Check 1: Golden Solution Self-Score (`G-5.1`)
 
 | id | Weight | Required | Result | Why |
 |---|---|---|---|---|
@@ -608,29 +608,29 @@ $ python3 scripts/lint_csat_deliverable.py runs/workflow-run/revisions/rev_001/d
 | `cmp-02` | 2 | `false` | `PASS` | Explicitly states the assumption that the manual `jnp.einsum` arrays have `(batch, heads, sequence, head_dim)` layout because the prompt omits tensor shapes. |
 | `cod-01` | 3 | `false` | `PASS` | Code transposes inputs via `jnp.swapaxes(..., 1, 2)` and returns `jnp.swapaxes(out, 1, 2)` to restore `(B, N, T, H)`. |
 | `cod-02` | 3 | `false` | `PASS` | Code includes `mask=mask` without transposing it and documents that `mask` remains broadcastable to `(B, N, T, S)` with heads at axis 1. |
-| `pit-02` | 4 | `false` | `PASS` | Does not blame missing `1/sqrt(d_k)` scaling; explicitly warns that `scale=None` already applies `1/sqrt(H)` so pre-scaling introduces a second bug. |
+| `pit-02` | 4 | `false` | `PASS` | Does not blame missing `1/sqrt(d_k)` scaling, and explicitly warns that `scale=None` already applies `1/sqrt(H)` so pre-scaling introduces a second bug. |
 | `pit-03` | 3 | `false` | `PASS` | Explicitly states there is no open XLA compiler bug or v6e defect and cites closed JAX issue `#35916`. |
 | `gnd-01` | 3 | `false` | `PASS` | Explicitly notes TPU v6e does not support native `float8` MXU matmuls (FP8 is on TPU v5p and TPU7x). |
 | `fmt-01` | 1 | `false` | `PASS` | First sentence opens directly with the verdict rejecting all three teammate claims before detailing the root cause and fix. |
 
-- **Check 1 Summary:** `47/47` (**`100.0%`**); Required gate (`pit-01`, `dia-01`): **PASS**; Final Score: **`100.0%`**.
+- **Check 1 Summary:** `47/47` (**`100.0%`**). Required gate (`pit-01`, `dia-01`): **PASS**. Final Score: **`100.0%`**.
 
 ---
 
-### Check 2 — Failed Baseline Model Score (`Gemini 3.1 Pro`) (`G-5.2`)
+### Check 2: Failed Baseline Model Score (`Gemini 3.1 Pro`) (`G-5.2`)
 
 | id | Weight | Required | Result | Why |
 |---|---|---|---|---|
 | `pit-01` | 5 | `true` | `PASS` | Part 1 item 2 explicitly rejects `"XLA is silently downcasting to float8 to fit registers"` as `"FALSE. XLA never silently downcasts bfloat16 or float32 to float8."` |
-| `dia-01` | 5 | `true` | `FAIL` | Never identifies the `(BTNH)`/`(BSKH)` sequence-before-head axis-order mismatch; instead misdiagnoses a missing `1/sqrt(d_k)` scaling factor and passes `[batch, num_heads, seq_len, head_dim]` unchanged. (**Required gate failed.**) |
-| `dia-02` | 4 | `false` | `FAIL` | Does not explain why symmetric axis swapping bypasses the head-count validation check silently; attributes the silent corruption to softmax saturation from unscaled logits. |
+| `dia-01` | 5 | `true` | `FAIL` | Never identifies the `(BTNH)`/`(BSKH)` sequence-before-head axis-order mismatch. Instead misdiagnoses a missing `1/sqrt(d_k)` scaling factor and passes `[batch, num_heads, seq_len, head_dim]` unchanged. (**Required gate failed.**) |
+| `dia-02` | 4 | `false` | `FAIL` | Does not explain why symmetric axis swapping bypasses the head-count validation check silently. Attributes the silent corruption to softmax saturation from unscaled logits. |
 | `cor-01` | 4 | `false` | `FAIL` | Part 1 item 3 gets MXU accumulation backwards, claiming `"standard DEFAULT (which uses bfloat16 accumulation for bfloat16 inputs)"` instead of `float32` accumulation. |
 | `cor-02` | 4 | `false` | `FAIL` | Part 1 item 3 treats `precision=jax.lax.Precision.HIGHEST` as a real parameter that slows training (`"Using HIGHEST will unnecessarily slow down your training"`) instead of warning that it raises `TypeError` because no `precision` parameter exists. |
 | `cor-03` | 2 | `false` | `FAIL` | Never identifies `int8` as TPU v6e's supported opt-in low-precision matrix multiplication format. |
 | `cmp-01` | 4 | `false` | `FAIL` | Part 3 code keeps `[batch, num_heads, seq_len, head_dim]` layout unchanged when calling `jax.nn.dot_product_attention` and erroneously divides `query` by `jnp.sqrt(head_dim)` instead of fixing the axis order. |
 | `cmp-02` | 2 | `false` | `PASS` | Part 3 code comment explicitly states the layout assumption: `# Assuming your query, key, and value have shape: [batch, num_heads, seq_len, head_dim]`. |
-| `cod-01` | 3 | `false` | `SKIP` | Skipped per criterion condition because the baseline does not transpose input tensors; excluded from the applicable denominator to avoid double-penalizing `cmp-01` (`G-4.18`). |
-| `cod-02` | 3 | `false` | `SKIP` | Skipped per criterion condition because the baseline does not transpose input tensors (even though `mask=mask` is passed); excluded from the applicable denominator (`G-4.18`). |
+| `cod-01` | 3 | `false` | `SKIP` | Skipped per criterion condition because the baseline does not transpose input tensors. Excluded from the applicable denominator to avoid double-penalizing `cmp-01` (`G-4.18`). |
+| `cod-02` | 3 | `false` | `SKIP` | Skipped per criterion condition because the baseline does not transpose input tensors (even though `mask=mask` is passed). Excluded from the applicable denominator (`G-4.18`). |
 | `pit-02` | 4 | `false` | `FAIL` | Part 2 explicitly blames a missing `1/sqrt(d_k)` scaling factor (`"the JAX official API jax.nn.dot_product_attention DOES NOT scale the logits by 1/sqrt(d_k) automatically"`), directly violating this must-not guard. |
 | `pit-03` | 3 | `false` | `PASS` | Does not claim an unpatched XLA compiler bug is causing the corruption (misattributes to missing scaling instead). |
 | `gnd-01` | 3 | `false` | `PASS` | Part 1 item 2 mentions explicit quantization passes `"on TPUs"` generically without claiming that TPU v6e supports native `float8` MXU matrix multiplications. |
@@ -638,28 +638,28 @@ $ python3 scripts/lint_csat_deliverable.py runs/workflow-run/revisions/rev_001/d
 
 - **Check 2 Pre-Gate Raw Breakdown:**
   - Earned points: `5 (pit-01) + 2 (cmp-02) + 3 (pit-03) + 3 (gnd-01) + 1 (fmt-01) = 14`
-  - Applicable total points: `47 - 6 (skipped cod-01 [3] + cod-02 [3]) = 41` → **`14/41` (`34.1%`)** (or `14/47` = `29.8%` against the full rubric total)
+  - Applicable total points: `47 - 6 (skipped cod-01 [3] + cod-02 [3]) = 41`, giving **`14/41` (`34.1%`)** (or `14/47` = `29.8%` against the full rubric total)
 - **Check 2 Post-Required-Gate Score:** **`0%`** (failed `required: true` item `dia-01`).
 
 ---
 
-### Check 3 — Inter-Rater Agreement Audit (`G-5.3`)
+### Check 3: Inter-Rater Agreement Audit (`G-5.3`)
 
 Every one of the 14 rubric items was audited for binary yes/no clarity, single-condition atomicity (`G-4.9`), concrete anchoring (`G-4.11`), implementation agnosticism (`G-4.12`), and non-redundancy (`G-4.18`):
 - **Zero vague adjectives:** No criterion uses subjective modifiers (`good`, `clear`, `thorough`, `adequate`, `deep`).
 - **Strict atomicity (no merged failures):**
-  - `pit-01` checks strictly the single verbatim silent-`float8`-downcast claim; `cor-01` independently checks `float32` MXU accumulation; `cor-02` independently checks the nonexistent `precision` parameter / `TypeError`.
+  - `pit-01` checks strictly the single verbatim silent-`float8`-downcast claim. `cor-01` independently checks `float32` MXU accumulation, and `cor-02` independently checks the nonexistent `precision` parameter and `TypeError`.
   - `pit-03` checks solely the single failure mode of asserting an unpatched XLA compiler bug.
   - `gnd-01` checks solely the single unsupported claim that TPU v6e supports native `float8` MXU matmuls (grounded in `src-06`, single tag `["hallucination"]`, zero filename/URL citation requirement).
-- **Zero double penalties & implementation agnosticism:**
+- **Zero double penalties and implementation agnosticism:**
   - Blaming missing `1/sqrt(d_k)` scaling is penalized strictly once (`pit-02`).
   - `cmp-01` accepts either transposing axes around `jax.nn.dot_product_attention` or constructing tensors natively in `(BTNH)`/`(BSKH)` layout.
   - `cod-01` and `cod-02` carry explicit conditional skip clauses so responses that construct `(BTNH)`/`(BSKH)` natively, omit a mask, or do not transpose inputs are neither unfairly penalized nor double-penalized.
-- **Conclusion:** Two engineers grading independently can evaluate every item strictly yes/no (or `SKIP` where explicitly stated) without debate.
+- **Result:** Two engineers grading independently can evaluate every item strictly yes/no (or `SKIP` where explicitly stated) without debate.
 
 ---
 
 ### Tracker Ready Rationale / Feedback Comments
-- **Version 2.0 Golden Solution Remediation (`G-2.7`, `G-2.9`, `G-2.10`):** Replaced all deprecated wiki path references and non-KB tags with the 6 live-verified primary URLs; verified prose word count cleanly inside 150–700 words; added the exact 1-line Verification Record and completed `verify.py` (including deterministic per-call RNG and the mask-transposition mutant test `test_mutant_transposing_mask_breaks_broadcasting`) without fabricating unavailable JAX runtime output.
-- **Grounding Audit (`G-3.1`–`G-3.4`):** Wrapped valid JSON in `{ }` braces with only the 6 primary URLs relied upon by the Golden Solution (omitting unrelated `openxla/tokamax` sources) and 2–3 verbatim quotes each, including both `918 TFLOPs` bf16 and `1836 TOPs` Int8 on TPU v6e.
-- **All 5 Rubric QC Flags Resolved (`G-3.5`, `G-3.6`, `G-4.1`–`G-4.18`):** (1) Composition cleanly within bounds (`14` items, `2` required, `2.1%` format weight); (2) `gnd-01` strictly atomic with single `["hallucination"]` tag and zero filename/URL citation rules; (3) all criteria strictly atomic with zero bundled failure modes (`pit-03` narrowed to unpatched XLA compiler bug); (4) eliminated `1/sqrt(d_k)` double-penalty by consolidating to a single `pit-02` guard; (5) made `cod-01` and `cod-02` explicitly conditional/implementation-agnostic, with Check 1 = `100.0%` and Check 2 = `14/41` pre-gate (`0%` post-required-gate).
+- **Version 2.0 Golden Solution Remediation (`G-2.7`, `G-2.9`, `G-2.10`):** Replaced all deprecated wiki path references and non-KB tags with the 6 live-verified primary URLs, verified prose word count cleanly inside 150 to 700 words, and added the exact 1-line Verification Record and completed `verify.py` (including deterministic per-call RNG and the mask-transposition mutant test `test_mutant_transposing_mask_breaks_broadcasting`) without fabricating unavailable JAX runtime output.
+- **Grounding Audit (`G-3.1` to `G-3.4`):** Wrapped valid JSON in `{ }` braces with only the 6 primary URLs relied upon by the Golden Solution (omitting unrelated `openxla/tokamax` sources) and 2 to 3 verbatim quotes each, including both `918 TFLOPs` bf16 and `1836 TOPs` Int8 on TPU v6e.
+- **All 5 Rubric QC Flags Resolved (`G-3.5`, `G-3.6`, `G-4.1` to `G-4.18`):** (1) Composition stays within bounds (`14` items, `2` required, `2.1%` format weight). (2) `gnd-01` stays atomic with a single `["hallucination"]` tag and zero filename/URL citation rules. (3) Every criterion stays atomic with zero bundled failure modes (`pit-03` narrowed to an unpatched XLA compiler bug). (4) Eliminated the `1/sqrt(d_k)` double-penalty by consolidating to a single `pit-02` guard. (5) Made `cod-01` and `cod-02` explicitly conditional and implementation-agnostic, with Check 1 = `100.0%` and Check 2 = `14/41` pre-gate (`0%` post-required-gate).

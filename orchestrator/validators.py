@@ -34,6 +34,7 @@ def parse_guideline_clauses(guidelines_path: Path) -> set[str]:
     text = guidelines_path.read_text(encoding="utf-8")
     clauses = set(CLAUSE_ID_RE.findall(text))
     clauses.add("EXECUTION_INVARIANT")
+    clauses.add("NO_AI_SLOP")
     return clauses
 
 

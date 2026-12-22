@@ -73,6 +73,16 @@ def lint_orchestrator_dir(target_dir: Path) -> list[str]:
                 "[G-0.1/G-5.2] deliverable.md must define Deterministic / Automatic Checks (`T1..Tn` or `tests/test.sh`)."
             )
 
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        if str(repo_root) not in sys.path:
+            sys.path.insert(0, str(repo_root))
+        from scripts.lint_no_ai_slop import lint_prose_text
+
+        for slop in lint_prose_text(md_text, filename="deliverable.md"):
+            errors.append(
+                f"[NO-SLOP:{slop['rule']}] deliverable.md:L{slop['line']} {slop['message']}"
+            )
+
     # Validate all JSON, Python, and Shell artifacts in the deliverable
     for fpath in all_files:
         rel = str(fpath.relative_to(target_dir))

@@ -135,6 +135,7 @@ guidelines_text = await call_tool("read_file", Path=guidelines_abs)
 guidelines_sha = sha256_text(guidelines_text)
 valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
 valid_clauses.add("EXECUTION_INVARIANT")
+valid_clauses.add("NO_AI_SLOP")
 
 global_extra_abs = os.path.abspath(os.path.join(ws_root, "inputs", "EXTRA_INSTRUCTIONS.md"))
 profile_extra_abs = os.path.abspath(os.path.join(ws_root, profile_extra_rel))

@@ -112,6 +112,7 @@ guidelines_text = await call_tool("read_file", Path=guidelines_abs)
 guidelines_sha = sha256_text(guidelines_text)
 valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
 valid_clauses.add("EXECUTION_INVARIANT")
+valid_clauses.add("NO_AI_SLOP")
 
 global_extra_text = ""
 if os.path.isfile(global_extra_abs):
@@ -397,6 +398,7 @@ for task_item in task_queue:
     guidelines_text = await call_tool("read_file", Path=guidelines_abs)
     valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
     valid_clauses.add("EXECUTION_INVARIANT")
+    valid_clauses.add("NO_AI_SLOP")
     task_abs = os.path.abspath(os.path.join(ws_root, task_rel))
     task_text = await call_tool("read_file", Path=task_abs)
     task_extra_text = ""

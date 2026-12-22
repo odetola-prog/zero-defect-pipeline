@@ -19,6 +19,10 @@ import re
 import sys
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 ASPECT_PREFIXES: dict[str, str] = {
     "Correctness": "cor-",
     "Completeness": "cmp-",
@@ -322,6 +326,8 @@ def lint_deliverable_dir(target_dir: Path, require_export_files: bool = False) -
     if not deliverable_md.exists():
         errors.append("[G-0.2] Missing required file: deliverable.md")
     else:
+        from scripts.lint_no_ai_slop import lint_prose_text
+
         md_text = deliverable_md.read_text(encoding="utf-8")
         if V7E_RE.search(md_text):
             errors.append("[G-1.1] deliverable.md uses banned internal chip code 'v7e' (use TPU7x or v7x).")
@@ -331,6 +337,10 @@ def lint_deliverable_dir(target_dir: Path, require_export_files: bool = False) -
             errors.append(
                 "[G-2.9] deliverable.md is missing the required 1-line Verification Record "
                 "('Hardware: ... | Software: ... | Code: ... | Command: ... | Date: YYYY-MM-DD')."
+            )
+        for slop in lint_prose_text(md_text, filename="deliverable.md"):
+            errors.append(
+                f"[NO-SLOP:{slop['rule']}] deliverable.md:L{slop['line']} {slop['message']}"
             )
 
     verify_py = target_dir / "verify.py"
@@ -352,6 +362,8 @@ def lint_deliverable_dir(target_dir: Path, require_export_files: bool = False) -
     # Validate dedicated pure-ASCII golden_solution.txt (Golden Solution + Verification Script + Results)
     golden_txt = target_dir / "golden_solution.txt"
     if golden_txt.exists():
+        from scripts.lint_no_ai_slop import lint_prose_text
+
         g_body = golden_txt.read_text(encoding="utf-8")
         errors.extend(_check_pure_ascii_and_no_latex(g_body, "golden_solution.txt"))
         if V7E_RE.search(g_body):
@@ -362,6 +374,10 @@ def lint_deliverable_dir(target_dir: Path, require_export_files: bool = False) -
             errors.append("[G-2.9] golden_solution.txt is missing the 1-line Verification Record.")
         if "VERIFICATION" not in g_body.upper():
             errors.append("[G-0.2] golden_solution.txt must include the Verification Block (script + results).")
+        for slop in lint_prose_text(g_body, filename="golden_solution.txt"):
+            errors.append(
+                f"[NO-SLOP:{slop['rule']}] golden_solution.txt:L{slop['line']} {slop['message']}"
+            )
     elif require_export_files:
         errors.append("[G-0.2] Missing required export file: golden_solution.txt")
 

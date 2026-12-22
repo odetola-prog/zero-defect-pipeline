@@ -16,4 +16,5 @@ Every agent operating in this repository must enforce these invariants unconditi
 5. **Zero False Negatives & Zero False Positives:**
    - Never overlook a genuine major or minor defect.
    - Never fabricate ungrounded stylistic nitpicks. Every defect must cite an exact `GUIDELINES.md` clause (or `EXECUTION_INVARIANT`), quote the offending excerpt verbatim, and attach reproducible execution evidence (`tool_call_id`).
-6. **Context & Environment Isolation:** Audit strictly against canonical inputs and fresh runtime outputs—never rely on prior approvals or cached artifacts.
+6. **Context and Environment Isolation:** Audit strictly against canonical inputs and fresh runtime outputs. Never rely on prior approvals or cached artifacts.
+7. **Direct, Natural Writing With Zero AI Slop:** Follow `.agents/rules/no-ai-slop.md` in every response and deliverable. Never use em dashes, spaced en dashes, semicolons in prose, prose arrows, inline bullet dots, prose vertical bars, stock contrast formulas ("not just X, it's Y"), passive voice where the actor is known, imperative slogan titles, or AI buzzword filler. Run `python3 scripts/lint_no_ai_slop.py` (or the profile linter) before finishing.

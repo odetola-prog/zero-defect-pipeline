@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 UNICODE_TO_ASCII: dict[str, str] = {
-    "\u2014": "--",    # em dash
+    "\u2014": ", ",    # em dash -> comma separator (no ASCII em dashes)
     "\u2013": "-",     # en dash
     "\u2212": "-",     # minus sign
     "\u00d7": "x",     # multiplication sign

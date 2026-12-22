@@ -21,6 +21,10 @@ import re
 import sys
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 V7E_RE = re.compile(r"\bv7e\b", re.IGNORECASE)
 UNPINNED_GITHUB_RE = re.compile(
     r"https?://github\.com/[^/\s]+/[^/\s]+/blob/(?:main|master)/", re.IGNORECASE
@@ -109,6 +113,14 @@ def lint_csat_prompt_dir(target_dir: Path, profile: str = "csat-authoring") -> l
                     errors.append(
                         f"[{kernel_clause}] Kernel optimization prompt missing required 3-section marker: `{required_token}`."
                     )
+
+        # Anti-AI-slop prose check (automatically skips fenced code blocks and verbatim Model Output)
+        from scripts.lint_no_ai_slop import lint_prose_text
+
+        for slop in lint_prose_text(text, filename=md_path.name):
+            errors.append(
+                f"[NO-SLOP:{slop['rule']}] {md_path.name}:L{slop['line']} {slop['message']}"
+            )
 
     # Syntax & deprecation checks on all .py files in deliverable dir
     for py_path in sorted(target_dir.rglob("*.py")):
