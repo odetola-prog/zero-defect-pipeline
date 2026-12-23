@@ -26,12 +26,14 @@ Read every drafted paragraph and short label aloud and fix all five failure mode
 4. **Zero Unnecessary Words:** Delete modifiers and labels whose removal leaves the meaning unchanged ("consumer needs" instead of `practical consumer needs`).
 5. **Logical Precision:** Ensure every verb fits its object and every comparison states both sides clearly ("develop, test, and scale" instead of `test, learn, and scale ideas`, "revenue decline" instead of `revenue growth decline expansion`).
 
-## 3. Verbatim Preservation Boundary
+## 3. Scope and Verbatim Preservation Boundary
 
-Do not rewrite verbatim external artifacts when enforcing this rule:
-- Preserve `## Model Output` verbatim (failed baseline AI responses often contain AI slop and must remain unmodified for accurate grading).
-- Preserve direct upstream quotes inside `grounding.json`, blockquotes, and runnable code inside fenced code blocks.
+Apply this rule strictly to **our own outputs** (chat replies, Golden Solutions, Verification Blocks, Grounding/Rubric prose, CSAT prompts we author, Failure Notes and Expected Results we author or revise, `REVIEW_PACKET_FOR_AUTHOR.md`, `REVIEWER_RESPONSE.md`, `KPI_REPORT.md`, and `AUDIT_SUMMARY.md`).
 
-## 4. Automated Verification Gate
+Do NOT flag or rewrite external text when enforcing this rule:
+- **External Submissions Under Review (`Run 2`, `csat-review`, `EXTERNAL_SUBMISSION/`, `Run 4 ... external`):** If another author's submission contains em dashes, prose semicolons, arrows, passive voice, or AI slop, **it is NOT a defect and does not matter**. Never report `NO_AI_SLOP` or AI-slop style findings against an external author's work. Only keep our own review packet and summary written back to them clean of AI slop.
+- **Verbatim External Artifacts:** Preserve `## Model Output` verbatim (failed baseline AI responses often contain AI slop and must remain unmodified for accurate grading), direct upstream quotes inside `grounding.json`, blockquotes, and runnable code inside fenced code blocks.
 
-Run `python3 scripts/lint_no_ai_slop.py <deliverable_dir_or_file>` (also invoked automatically by all four profile linters) and confirm exit code `0` (`"passed": true`) before submitting or approving any deliverable.
+## 4. Automated Verification Gate (Our Own Outputs)
+
+Run `python3 scripts/lint_no_ai_slop.py <deliverable_dir_or_file>` (also invoked automatically by our authoring profile linters `golden-rubric`, `csat-authoring`, and `orchestrator`, and skipped automatically for external reviews via `csat-review` or `--skip-ai-slop`) and confirm exit code `0` (`"passed": true`) before finalizing any deliverable we author.

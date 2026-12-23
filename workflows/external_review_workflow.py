@@ -287,7 +287,7 @@ for item in review_queue:
     guidelines_text = await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, guidelines_rel)))
     valid_clauses = set(re.findall(r"\b(G-\d+\.\d+)\b", guidelines_text))
     valid_clauses.add("EXECUTION_INVARIANT")
-    valid_clauses.add("NO_AI_SLOP")
+    # Do NOT add NO_AI_SLOP here: AI slop / em dashes in external authors' submissions are NOT defects.
 
     prof_extra = ""
     if item["profile_extra_rel"] and os.path.isfile(os.path.join(ws_root, item["profile_extra_rel"])):
@@ -300,7 +300,12 @@ for item in review_queue:
             await call_tool("read_file", Path=os.path.abspath(os.path.join(ws_root, item["extra_rel"])))
         )
     extra_notes = "\n\n".join(x for x in (global_extra_text, prof_extra, task_extra, inline_extra) if x) or "None."
-    lint_cmd = f"Run `python3 {linter_rel} {ext_rel}` via `run_command` and " if linter_rel else ""
+    lint_cmd = f"Run `python3 {linter_rel} --skip-ai-slop {ext_rel}` via `run_command` and " if linter_rel else ""
+    ext_slop_note = (
+        "IMPORTANT: AI slop, em dashes, semicolons, or wording style inside the external author's submission "
+        "are NOT defects and do NOT matter. Never flag them. Keep YOUR OWN review rationale and output free "
+        "of AI slop per `.agents/rules/no-ai-slop.md`.\n"
+    )
 
     # Stage 1: Peer Audit
     phase(f"[{pname}/{tid}] External Review 1/4: Peer Line-Level & Execution Audit")
@@ -312,8 +317,9 @@ for item in review_queue:
             f"Additional review focus:\n{extra_notes}\n\n"
             f"NEVER edit `{ext_rel}/`, `{guidelines_rel}`, or `{t_rel}`.\n"
             f"Use scratch directory `{runs_prefix}/{tid}/external_review/scratch_peer/` for all test harnesses.\n"
+            f"{ext_slop_note}"
             f"{lint_cmd}execute `verify.py` and all code/scripts via `run_command`, auditing BOTH the Verification Script and Verification Results verbatim (`G-2.9`, `G-5.5`), plus `Failure Note` and `Expected Results` accuracy (`G-2.12`). Complete 5 passes + 3 read-alouds.\n"
-            f"Report ONLY objective defects grounded in exact `G-X.Y` clauses (or `EXECUTION_INVARIANT` / `NO_AI_SLOP`) with verbatim quotes."
+            f"Report ONLY objective defects grounded in exact `G-X.Y` clauses (or `EXECUTION_INVARIANT`) with verbatim quotes."
         ),
         schema=STAGE_AUDIT_SCHEMA,
         role=f"{pname}:{tid} Ext Peer Audit",
@@ -331,9 +337,10 @@ for item in review_queue:
             f"against `{guidelines_rel}` and `{t_rel}`.\n"
             f"Additional review focus:\n{extra_notes}\n\n"
             f"NEVER edit `{ext_rel}/`, `{guidelines_rel}`, or `{t_rel}`.\n"
+            f"{ext_slop_note}"
             f"Use scratch directory `{runs_prefix}/{tid}/external_review/scratch_judge/` to run `verify.py`, stress tests, edge cases, "
             f"Verification Results verbatim checks (`G-2.9`, `G-5.5`), `Failure Note` / `Expected Results` checks (`G-2.12`), "
-            f"and `{linter_rel}` (if configured).\n"
+            f"and `{linter_rel} --skip-ai-slop` (if configured).\n"
             f"Complete 5 passes + 3 read-alouds. Zero false negatives, zero fabricated nitpicks."
         ),
         schema=STAGE_AUDIT_SCHEMA,
@@ -359,12 +366,13 @@ for item in review_queue:
             Overwrite=True,
         )
 
-    blind_lint_cmd = f"run `python3 {linter_rel} {blind_cand_rel}` and " if linter_rel else ""
+    blind_lint_cmd = f"run `python3 {linter_rel} --skip-ai-slop {blind_cand_rel}` and " if linter_rel else ""
     litmus_res = await agent(
         (
             f"Independently audit `{blind_cand_rel}/` against `{guidelines_rel}` and `{t_rel}`.\n"
             f"Additional review focus:\n{extra_notes}\n\n"
             f"Do not modify `{blind_cand_rel}/`, `{guidelines_rel}`, or `{t_rel}`.\n"
+            f"{ext_slop_note}"
             f"Inside `{blind_scratch_rel}/` via `run_command`, {blind_lint_cmd}execute all code/scripts from scratch, "
             f"completing 5 passes + 3 read-alouds."
         ),
@@ -387,7 +395,7 @@ for item in review_queue:
     # Stage 4: Synthesize Foolproof Review Packet
     phase(f"[{pname}/{tid}] External Review 4/4: Synthesize Author Revision Packet")
     packet_rel = f"{runs_prefix}/{tid}/external_review/REVIEW_PACKET_FOR_AUTHOR.md"
-    synth_lint = f"`python3 {linter_rel} {ext_rel}` and " if linter_rel else ""
+    synth_lint = f"`python3 {linter_rel} --skip-ai-slop {ext_rel}` and " if linter_rel else ""
     synth_res = await agent(
         (
             f"Synthesize the final External Author Review Packet for `{pname}/{tid}`.\n"
@@ -397,12 +405,14 @@ for item in review_queue:
             f"Discarded ungrounded/false-positive items (do NOT send to author):\n"
             f"{json.dumps(discarded_fps, indent=2)}\n\n"
             f"1. Independently run {synth_lint}`python3 -m py_compile` on any `.py` files via `run_command`.\n"
-            f"2. Deduplicate overlapping findings into **Blockers** (`major`) vs. **Minor Revisions** (`minor`).\n"
+            f"2. Deduplicate overlapping findings into **Blockers** (`major`) vs. **Minor Revisions** (`minor`). "
+            f"Never include AI-slop, em-dash, or wording-style findings against the external author's submission.\n"
             f"3. Issue exact decision: `UNCONDITIONAL_APPROVAL` | `CONDITIONAL_APPROVAL` | "
             f"`MINOR_REVISION_REQUESTED` | `SEND_BACK_BLOCKERS`.\n"
-            f"4. Write the copy-pasteable author message to `{packet_rel}` with Decision Banner, Blockers (with "
-            f"`G-X.Y`, verbatim quote, repro/lint error, exact fix), Minor/Conditional items, Verified Strengths, "
-            f"and Resubmission Checklist."
+            f"4. Write the copy-pasteable author message to `{packet_rel}` in clean, direct prose with ZERO AI slop "
+            f"or em dashes (verify `{packet_rel}` with `python3 scripts/lint_no_ai_slop.py {packet_rel}`), including "
+            f"Decision Banner, Blockers (with `G-X.Y`, verbatim quote, repro/lint error, exact fix), Minor/Conditional "
+            f"items, Verified Strengths, and Resubmission Checklist."
         ),
         schema=EXTERNAL_DECISION_SCHEMA,
         role=f"{pname}:{tid} External Review Packet",

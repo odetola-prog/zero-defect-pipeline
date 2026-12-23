@@ -14,7 +14,8 @@ Apply [`.agents/rules/no-ai-slop.md`](.agents/rules/no-ai-slop.md) in every chat
 - Never use stock contrast templates (`` `It's not X, it's Y` ``, `` `This isn't just X, it's Y` ``, `` `Not only X, but also Y` ``), unnecessary passive voice, command-style slogan titles, generic meta-framing (`In today's fast-paced landscape`, `In conclusion,`), or AI buzzword clusters (`delve`, `pivotal`, `robust`, `tapestry`, `holistically`, `synergistic`, `vibrant`, `seamless`, `unlocking potential`, `profound shift`).
 - Write clear, natural, active-voice prose that states specific actors, metrics, and outcomes plainly.
 - Preserve verbatim external quotes (`## Model Output`, `grounding.json` quotes, code blocks) untouched.
-- Verify deliverables with `python3 scripts/lint_no_ai_slop.py <target>` (also run automatically inside all four profile linters).
+- Never flag AI slop or em dashes inside another author's submission (`Run 2`, `csat-review`, `EXTERNAL_SUBMISSION/`) as a defect. Apply the standard only to outputs we write (our authored deliverables, review packets, feedback replies, KPI reports, and chat responses).
+- Verify our authored deliverables with `python3 scripts/lint_no_ai_slop.py <target>` (run automatically inside authoring linters and skipped on external reviews via `csat-review` or `--skip-ai-slop`).
 
 ## Natural-Language Command Dispatch
 Whenever the user describes what they want in plain English (instead of typing an exact command), resolve their intent deterministically by running:

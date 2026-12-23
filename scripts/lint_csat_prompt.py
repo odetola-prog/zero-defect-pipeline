@@ -62,10 +62,17 @@ def _find_primary_markdown(target_dir: Path) -> Path | None:
     return md_files[0] if md_files else None
 
 
-def lint_csat_prompt_dir(target_dir: Path, profile: str = "csat-authoring") -> list[str]:
+def lint_csat_prompt_dir(
+    target_dir: Path,
+    profile: str = "csat-authoring",
+    check_ai_slop: bool | None = None,
+) -> list[str]:
     errors: list[str] = []
     if not target_dir.is_dir():
         return [f"Deliverable directory does not exist: {target_dir}"]
+
+    # External author submissions reviewed under `csat-review` are never penalized for AI slop.
+    enforce_ai_slop = (profile != "csat-review") if check_ai_slop is None else check_ai_slop
 
     v7e_clause = "G-0.2" if profile == "csat-authoring" else "G-0.3"
     field_clause = "G-0.4" if profile == "csat-authoring" else "G-2.5"
@@ -114,13 +121,14 @@ def lint_csat_prompt_dir(target_dir: Path, profile: str = "csat-authoring") -> l
                         f"[{kernel_clause}] Kernel optimization prompt missing required 3-section marker: `{required_token}`."
                     )
 
-        # Anti-AI-slop prose check (automatically skips fenced code blocks and verbatim Model Output)
-        from scripts.lint_no_ai_slop import lint_prose_text
+        # Anti-AI-slop prose check applies only to our own authored outputs, never external submissions under review.
+        if enforce_ai_slop:
+            from scripts.lint_no_ai_slop import lint_prose_text
 
-        for slop in lint_prose_text(text, filename=md_path.name):
-            errors.append(
-                f"[NO-SLOP:{slop['rule']}] {md_path.name}:L{slop['line']} {slop['message']}"
-            )
+            for slop in lint_prose_text(text, filename=md_path.name):
+                errors.append(
+                    f"[NO-SLOP:{slop['rule']}] {md_path.name}:L{slop['line']} {slop['message']}"
+                )
 
     # Syntax & deprecation checks on all .py files in deliverable dir
     for py_path in sorted(target_dir.rglob("*.py")):
@@ -144,11 +152,14 @@ def lint_csat_prompt_dir(target_dir: Path, profile: str = "csat-authoring") -> l
 
 
 def run_cli(argv: list[str], profile: str) -> int:
-    if len(argv) != 2:
-        print(f"Usage: python3 profiles/{profile}/lint.py <deliverable_dir>", file=sys.stderr)
+    skip_ai_slop = "--skip-ai-slop" in argv[1:]
+    args = [a for a in argv[1:] if a != "--skip-ai-slop"]
+    if len(args) != 1:
+        print(f"Usage: python3 profiles/{profile}/lint.py [--skip-ai-slop] <deliverable_dir>", file=sys.stderr)
         return 2
-    target = Path(argv[1]).resolve()
-    errors = lint_csat_prompt_dir(target, profile=profile)
+    target = Path(args[0]).resolve()
+    check_ai_slop = False if skip_ai_slop else None
+    errors = lint_csat_prompt_dir(target, profile=profile, check_ai_slop=check_ai_slop)
     report = {
         "target_dir": str(target),
         "profile": profile,

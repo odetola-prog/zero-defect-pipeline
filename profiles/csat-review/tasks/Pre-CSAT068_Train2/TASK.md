@@ -21,6 +21,6 @@ The external author's verbatim tracker row and standalone script are staged read
 ## 3. Reviewer Focus Notes
 - Never modify `EXTERNAL_SUBMISSION/` (`G-0.1`).
 - Run `python3 profiles/csat-review/lint.py profiles/csat-review/tasks/Pre-CSAT068_Train2/EXTERNAL_SUBMISSION` and independently verify `EXTERNAL_SUBMISSION/repro.py` via `run_command` (`G-2.1`).
-- Verify `Model Result` (`Stumped`), `Failure Note`, `Expected Results`, `Source`, and `Prompt` against `profiles/csat-review/GUIDELINES.md` (`G-0.1` to `G-4.4`) and `.agents/rules/no-ai-slop.md`.
+- Verify `Model Result` (`Stumped`), `Failure Note`, `Expected Results`, `Source`, and `Prompt` against `profiles/csat-review/GUIDELINES.md` (`G-0.1` to `G-4.4`). Do NOT flag AI slop or em dashes in the external author's submission as defects (keep only our own review packet free of AI slop per `.agents/rules/no-ai-slop.md`).
 - Inspect upstream source `https://github.com/jax-ml/jax/issues/35925` (if reachable) and check whether `Prompt`, `Expected Results`, `Failure Note`, and `Model Output` accurately match the real TPU v6e Splash Attention bug, multi-host vs. single-host mechanics, and whether the baseline model was truly stumped (`G-2.3`, `G-2.5`, `G-2.6`).
 - Issue one of: `UNCONDITIONAL_APPROVAL` (`Peer Approved` / `Complete`), `CONDITIONAL_APPROVAL`, `MINOR_REVISION_REQUESTED`, or `SEND_BACK_BLOCKERS` (`Changes Required`).

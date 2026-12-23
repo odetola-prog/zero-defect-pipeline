@@ -132,11 +132,11 @@ class TestNoAiSlopLinter(unittest.TestCase):
         self.assertIn("NO_AI_SLOP", clauses)
         self.assertIn("G-1.1", clauses)
 
-    def test_all_four_profile_linters_reject_ai_slop(self) -> None:
+    def test_authoring_linters_reject_ai_slop_and_external_reviews_exempt_it(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
 
-            # 1. golden-rubric linter rejects em dash in CSAT051 copy
+            # 1. golden-rubric linter rejects em dash on our own output, skips with --skip-ai-slop for external review
             gr_copy = tmp_path / "gr_deliverable"
             shutil.copytree(REPO_ROOT / "deliverables" / "golden-rubric" / "CSAT051" / "deliverable", gr_copy)
             dm = gr_copy / "deliverable.md"
@@ -150,25 +150,59 @@ class TestNoAiSlopLinter(unittest.TestCase):
             self.assertNotEqual(proc_gr.returncode, 0)
             self.assertIn("NO-SLOP:EM_DASH", proc_gr.stdout)
 
-            # 2. csat-authoring & 3. csat-review linters reject em dash / buzzword
+            proc_gr_ext = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "profiles" / "golden-rubric" / "lint.py"), "--skip-ai-slop", str(gr_copy)],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc_gr_ext.returncode, 0, proc_gr_ext.stdout)
+
+            # 2. csat-authoring rejects AI slop; csat-review NEVER flags AI slop on external submissions
             csat_dir = tmp_path / "csat_deliverable"
             csat_dir.mkdir()
             (csat_dir / "deliverable.md").write_text(
-                "# CSAT999\n\n## Failure Note\n\nThe model failed \u2014 delve into the pivotal bug.\n",
+                "\n".join(
+                    [
+                        "# CSAT999",
+                        "- **Category:** Hardware profiling and debugging",
+                        "- **Subcategory:** Compilation cache and runtime failures",
+                        "- **Difficulty:** Hard",
+                        "- **Model Result:** Stumped",
+                        "- **Source:** https://github.com/jax-ml/jax/issues/35925",
+                        "## Prompt",
+                        "Valid prompt text.",
+                        "## Expected Results",
+                        "Expected result \u2014 delve into pivotal root cause.",
+                        "## Failure Note",
+                        "The model failed; it missed the flag.",
+                        "## Model Output",
+                        "Model output text.",
+                    ]
+                )
+                + "\n",
                 encoding="utf-8",
             )
-            for profile in ("csat-authoring", "csat-review"):
-                proc = subprocess.run(
-                    [sys.executable, str(REPO_ROOT / "profiles" / profile / "lint.py"), str(csat_dir)],
-                    cwd=str(REPO_ROOT),
-                    capture_output=True,
-                    text=True,
-                )
-                self.assertNotEqual(proc.returncode, 0)
-                self.assertIn("NO-SLOP:EM_DASH", proc.stdout)
-                self.assertIn("NO-SLOP:AI_SLOP_BUZZWORD", proc.stdout)
+            proc_auth = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "profiles" / "csat-authoring" / "lint.py"), str(csat_dir)],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc_auth.returncode, 0)
+            self.assertIn("NO-SLOP:EM_DASH", proc_auth.stdout)
+            self.assertIn("NO-SLOP:AI_SLOP_BUZZWORD", proc_auth.stdout)
 
-            # 4. orchestrator linter rejects em dash
+            proc_rev = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "profiles" / "csat-review" / "lint.py"), str(csat_dir)],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc_rev.returncode, 0, proc_rev.stdout)
+            self.assertNotIn("NO-SLOP", proc_rev.stdout)
+
+            # 3. orchestrator linter rejects AI slop by default and skips with --skip-ai-slop
             orch_dir = tmp_path / "orch_deliverable"
             orch_dir.mkdir()
             (orch_dir / "deliverable.md").write_text(
@@ -184,6 +218,31 @@ class TestNoAiSlopLinter(unittest.TestCase):
             self.assertNotEqual(proc_orch.returncode, 0)
             self.assertIn("NO-SLOP:EM_DASH", proc_orch.stdout)
             self.assertIn("NO-SLOP:STOCK_CONTRAST", proc_orch.stdout)
+
+            proc_orch_ext = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "profiles" / "orchestrator" / "lint.py"), "--skip-ai-slop", str(orch_dir)],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotIn("NO-SLOP", proc_orch_ext.stdout)
+
+            # 4. Tracked external review submissions pass csat-review linter with zero AI-slop errors
+            for ext_tid in ("Pre-CSAT068_Train2", "CSAT068"):
+                ext_sub = REPO_ROOT / "profiles" / "csat-review" / "tasks" / ext_tid / "EXTERNAL_SUBMISSION"
+                proc_ext = subprocess.run(
+                    [sys.executable, str(REPO_ROOT / "profiles" / "csat-review" / "lint.py"), str(ext_sub)],
+                    cwd=str(REPO_ROOT),
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(proc_ext.returncode, 0, f"{ext_tid} failed lint: {proc_ext.stdout}")
+                self.assertNotIn("NO-SLOP", proc_ext.stdout)
+
+            # 5. external_review_workflow.py must never add NO_AI_SLOP to valid_clauses
+            ext_wf = (REPO_ROOT / "workflows" / "external_review_workflow.py").read_text(encoding="utf-8")
+            self.assertNotIn('valid_clauses.add("NO_AI_SLOP")', ext_wf)
+            self.assertIn("--skip-ai-slop", ext_wf)
 
     def test_tracked_docs_and_csat051_pass_cleanly(self) -> None:
         targets = [

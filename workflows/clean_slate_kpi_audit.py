@@ -289,10 +289,17 @@ for idx, target in enumerate(audit_targets, 1):
             Overwrite=True,
         )
 
+    is_external = target["source_kind"] == "external_submission" or pname == "csat-review"
+    skip_flag = " --skip-ai-slop" if is_external else ""
     lint_step = (
-        f"1. Run `python3 {linter_rel} {neutral_cand_rel}` via `run_command` and record exact pass/error count.\n"
+        f"1. Run `python3 {linter_rel}{skip_flag} {neutral_cand_rel}` via `run_command` and record exact pass/error count.\n"
         if linter_rel
         else "1. Run automated JSON/syntax checks on all deliverable files.\n"
+    )
+    slop_policy = (
+        "External Submission Policy: AI slop, em dashes, or prose style inside this external submission are NOT defects and must NOT be penalized. Keep YOUR OWN KPI report text clean of AI slop.\n"
+        if is_external
+        else "Authored Output Policy: Check our own deliverable with `python3 scripts/lint_no_ai_slop.py` and keep YOUR OWN KPI report text clean of AI slop.\n"
     )
     valid_pillar_ids = sorted(target_pillars.keys())
 
@@ -303,6 +310,7 @@ for idx, target in enumerate(audit_targets, 1):
             f"strictly against `{guidelines_rel}` and `{target['task_rel']}`.\n"
             f"Do NOT modify `{neutral_cand_rel}/`, `{guidelines_rel}`, or `{target['task_rel']}`.\n"
             f"Use ONLY `{neutral_scratch_rel}/` for temporary scripts.\n"
+            f"{slop_policy}"
             f"MANDATORY CHECKS via `run_command`:\n"
             f"{lint_step}"
             f"2. Compile and run all `.py` files and executable code blocks from scratch inside `{neutral_scratch_rel}/`.\n"

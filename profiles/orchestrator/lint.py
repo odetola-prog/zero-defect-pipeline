@@ -27,7 +27,7 @@ BLANKET_WILDCARD_RE = re.compile(r"""["']\.\*["']""")
 INVALID_TPU7X_FLAG = "--xla_tpu_enable_async_collective_fusion=true"
 
 
-def lint_orchestrator_dir(target_dir: Path) -> list[str]:
+def lint_orchestrator_dir(target_dir: Path, check_ai_slop: bool = True) -> list[str]:
     errors: list[str] = []
     if not target_dir.is_dir():
         return [f"Deliverable directory does not exist: {target_dir}"]
@@ -73,15 +73,16 @@ def lint_orchestrator_dir(target_dir: Path) -> list[str]:
                 "[G-0.1/G-5.2] deliverable.md must define Deterministic / Automatic Checks (`T1..Tn` or `tests/test.sh`)."
             )
 
-        repo_root = Path(__file__).resolve().parent.parent.parent
-        if str(repo_root) not in sys.path:
-            sys.path.insert(0, str(repo_root))
-        from scripts.lint_no_ai_slop import lint_prose_text
+        if check_ai_slop:
+            repo_root = Path(__file__).resolve().parent.parent.parent
+            if str(repo_root) not in sys.path:
+                sys.path.insert(0, str(repo_root))
+            from scripts.lint_no_ai_slop import lint_prose_text
 
-        for slop in lint_prose_text(md_text, filename="deliverable.md"):
-            errors.append(
-                f"[NO-SLOP:{slop['rule']}] deliverable.md:L{slop['line']} {slop['message']}"
-            )
+            for slop in lint_prose_text(md_text, filename="deliverable.md"):
+                errors.append(
+                    f"[NO-SLOP:{slop['rule']}] deliverable.md:L{slop['line']} {slop['message']}"
+                )
 
     # Validate all JSON, Python, and Shell artifacts in the deliverable
     for fpath in all_files:
@@ -150,11 +151,13 @@ def lint_orchestrator_dir(target_dir: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("Usage: python3 profiles/orchestrator/lint.py <deliverable_dir>", file=sys.stderr)
+    skip_ai_slop = "--skip-ai-slop" in argv[1:]
+    args = [a for a in argv[1:] if a != "--skip-ai-slop"]
+    if len(args) != 1:
+        print("Usage: python3 profiles/orchestrator/lint.py [--skip-ai-slop] <deliverable_dir>", file=sys.stderr)
         return 2
-    target = Path(argv[1]).resolve()
-    errors = lint_orchestrator_dir(target)
+    target = Path(args[0]).resolve()
+    errors = lint_orchestrator_dir(target, check_ai_slop=not skip_ai_slop)
     report = {
         "target_dir": str(target),
         "profile": "orchestrator",
