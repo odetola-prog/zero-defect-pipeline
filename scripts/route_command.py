@@ -391,7 +391,7 @@ LOCAL_PATH_PREFIXES = (
 )
 
 TASK_ID_PATTERN = re.compile(
-    r"\b([A-Z]{2,}[A-Z0-9]*[_-]?\d+[A-Za-z0-9._-]*|[A-Z]+_\d+[A-Za-z0-9._-]*)\b"
+    r"\b((?:[A-Z][A-Za-z]+-)?[A-Z]{2,}[A-Z0-9]*[_-]?\d+[A-Za-z0-9._-]*|[A-Z]+_\d+[A-Za-z0-9._-]*)\b"
 )
 GITHUB_URL_RE = re.compile(r"https?://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^\s,\"')>]+)?")
 GITHUB_SHORT_RE = re.compile(r"(?<![A-Za-z0-9_./:-])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/(?:issues|pull)/\d+)?)")
@@ -475,14 +475,17 @@ def _extract_entities(text: str, repo_root: Path) -> dict[str, Any]:
 
     task_ids: list[str] = []
     seen_tids: set[str] = set()
-    # First check exact known tasks in repo
-    for known_tid in sorted(known_tasks.keys()):
-        if re.search(rf"\b{re.escape(known_tid)}\b", scrubbed, flags=re.IGNORECASE):
+    # First check exact known tasks in repo (longest first to avoid prefix/substring collisions)
+    remaining_for_regex = scrubbed
+    for known_tid in sorted(known_tasks.keys(), key=len, reverse=True):
+        pat = re.compile(rf"(?<![A-Za-z0-9._-]){re.escape(known_tid)}(?![A-Za-z0-9._-])", flags=re.IGNORECASE)
+        if pat.search(remaining_for_regex):
             if known_tid.upper() not in seen_tids:
                 seen_tids.add(known_tid.upper())
                 task_ids.append(known_tid)
-    # Then extract newly named task IDs (e.g., CSAT162, WS1_S06, ORCH001)
-    for m in TASK_ID_PATTERN.finditer(scrubbed):
+            remaining_for_regex = pat.sub(" ", remaining_for_regex)
+    # Then extract newly named task IDs (e.g., CSAT162, Pre-CSAT068_Train2, WS1_S06, ORCH001)
+    for m in TASK_ID_PATTERN.finditer(remaining_for_regex):
         tok = m.group(1)
         if tok.upper() in NON_TASK_TOKENS or tok.upper() in seen_tids:
             continue

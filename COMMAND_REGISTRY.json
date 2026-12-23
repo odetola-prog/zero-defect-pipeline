@@ -1,5 +1,5 @@
 {
-  "inventory_fingerprint": "900c59c6e476",
+  "inventory_fingerprint": "c1bc4a1cf657",
   "schema_version": "1.0",
   "repository": "odetola-prog/zero-defect-pipeline",
   "generator": "scripts/generate_command_guide.py",
@@ -26,8 +26,10 @@
       "has_linter": true,
       "linter_path": "profiles/csat-review/lint.py",
       "has_nominated_repos": false,
-      "task_count": 0,
-      "task_ids": []
+      "task_count": 1,
+      "task_ids": [
+        "Pre-CSAT068_Train2"
+      ]
     },
     {
       "profile": "golden-rubric",
